@@ -12,6 +12,8 @@ export function renderMenu(container, configActual, onJugar) {
     flor: Boolean(configActual.flor),
     sonido: configActual.sonido !== false,
     modo: configActual.modo || 'clasico',
+    render3d: Boolean(configActual.render3d),
+    calidad3d: configActual.calidad3d || 'alta',
     arcade: false,
     practica: false
   };
@@ -59,6 +61,21 @@ export function renderMenu(container, configActual, onJugar) {
             <select id="opt-modo" class="btn-madera text-xs py-1 px-2" aria-label="Modo de juego">
               <option value="clasico" ${cfg.modo === 'clasico' ? 'selected' : ''}>Clásico</option>
               <option value="copa" ${cfg.modo === 'copa' ? 'selected' : ''}>Copa</option>
+            </select>
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Vista:</span>
+            <select id="opt-vista" class="btn-madera text-xs py-1 px-2" aria-label="Vista de la partida">
+              <option value="2d" ${!cfg.render3d ? 'selected' : ''}>2D</option>
+              <option value="3d" ${cfg.render3d ? 'selected' : ''}>3D</option>
+            </select>
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Calidad 3D:</span>
+            <select id="opt-calidad3d" class="btn-madera text-xs py-1 px-2" aria-label="Calidad de la vista 3D">
+              <option value="alta" ${cfg.calidad3d === 'alta' ? 'selected' : ''}>Alta</option>
+              <option value="media" ${cfg.calidad3d === 'media' ? 'selected' : ''}>Media</option>
+              <option value="baja" ${cfg.calidad3d === 'baja' ? 'selected' : ''}>Baja</option>
             </select>
           </label>
           <label class="flex items-center justify-between gap-2 opacity-60">
@@ -163,7 +180,9 @@ export function renderMenu(container, configActual, onJugar) {
       objetivo: Number(container.querySelector('#opt-objetivo').value),
       flor: container.querySelector('#opt-flor').checked,
       sonido: container.querySelector('#opt-sonido').checked,
-      modo: container.querySelector('#opt-modo').value
+      modo: container.querySelector('#opt-modo').value,
+      render3d: container.querySelector('#opt-vista').value === '3d',
+      calidad3d: container.querySelector('#opt-calidad3d').value
     });
   });
 

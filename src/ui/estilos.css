@@ -168,11 +168,180 @@ body {
   }
 }
 
+/* --- Vista 3D: canvas de fondo + interfaz HTML superpuesta --- */
+.mesa3d-root {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #150d08;
+  color: var(--crema);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.mesa3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+.mesa3d-velo {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 50% 42%, transparent 42%, rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5) 0%, transparent 26%, transparent 68%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.mesa3d-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.6rem;
+  pointer-events: none;
+}
+
+.mesa3d-ui button,
+.mesa3d-ui select,
+.mesa3d-ui aside {
+  pointer-events: auto;
+}
+
+.mesa3d-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.mesa3d-ficha-rival {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid rgba(201, 162, 75, 0.45);
+  border-radius: 10px;
+  background: rgba(21, 13, 8, 0.58);
+  backdrop-filter: blur(6px);
+  max-width: min(20rem, 70vw);
+}
+
+.mesa3d-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+.mesa3d-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+  padding-bottom: 0.35rem;
+}
+
+.mesa3d-centro {
+  flex: 1;
+}
+
+.mesa3d-pie {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  pointer-events: none;
+}
+
+.mesa3d-pie button {
+  pointer-events: auto;
+}
+
+.mesa3d-ayuda {
+  text-shadow: 0 1px 3px #000;
+}
+
+.mesa3d-globo {
+  position: absolute;
+  z-index: 3;
+  max-width: min(18rem, 74vw);
+  transform: translate(-50%, -100%);
+  transition: opacity 200ms ease, left 120ms linear, top 120ms linear;
+  pointer-events: none;
+}
+
+.mesa3d-carga {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(21, 13, 8, 0.86);
+  color: var(--laton);
+  font-family: 'Pacifico', cursive;
+  font-size: 1.15rem;
+  transition: opacity 300ms ease;
+}
+
+.mesa3d-log {
+  position: absolute;
+  right: 0.6rem;
+  top: 5.4rem;
+  max-height: 62vh;
+  overflow-y: auto;
+  background-color: rgba(74, 44, 23, 0.94);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+
+.mesa3d-indicador,
+.mesa3d-turno {
+  text-shadow: 0 1px 3px #000;
+}
+
+@media (max-width: 640px) {
+  .mesa3d-ui {
+    padding: 0.4rem;
+  }
+
+  .mesa3d-ficha-rival {
+    max-width: 60vw;
+  }
+
+  .mesa3d-acciones .btn-madera {
+    padding: 0.32rem 0.5rem;
+    font-size: 0.65rem;
+  }
+
+  .mesa3d-log {
+    top: 6.8rem;
+    max-height: 52vh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .particula-animada,
   .escenario-root,
   .mesa-pano,
-  .escenario-luz {
+  .escenario-luz,
+  .mesa3d-globo,
+  .mesa3d-carga {
     animation: none !important;
     transition: none !important;
   }
