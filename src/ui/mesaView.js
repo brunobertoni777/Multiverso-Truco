@@ -250,23 +250,7 @@ export function renderMesa(container, config, onCambiarRival) {
         estadoIA = actualizarEstadoIA(estadoIA, estado.ultimoEvento, 1);
         chamuyo = crearEstadoChamuyo();
         historialRonda = [];
-        if (quien === 1) {
-      const evMap = {
-        CANTAR_ENVIDO: 'envido',
-        CANTAR_REAL_ENVIDO: 'envido',
-        CANTAR_FALTA_ENVIDO: 'envido',
-        CANTAR_TRUCO: 'truco',
-        CANTAR_RETRUCO: 'truco',
-        CANTAR_VALE_CUATRO: 'truco',
-        QUIERO: 'quiero',
-        NO_QUIERO: 'no_quiero'
-      };
-      if (evMap[jugada.tipo]) {
-        mostrarGlobo(evMap[jugada.tipo], Math.random() < 0.4);
-      }
-    }
-
-    render();
+        render();
         programarTurnoIA();
       });
     } else if (estado.fase === FASES.FIN_PARTIDA) {
