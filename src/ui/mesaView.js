@@ -346,7 +346,9 @@ export function renderMesa(container, config, onCambiarRival) {
 
   container.querySelector('#btn-log-toggle').addEventListener('click', () => {
     logAbierto = !logAbierto;
-    container.querySelector('#panel-log').classList.toggle('hidden', !logAbierto);
+    const panelLog = container.querySelector('#panel-log');
+    panelLog.classList.toggle('hidden', !logAbierto);
+    panelLog.classList.toggle('lg:block', logAbierto);
   });
 
   container.querySelector('#btn-reiniciar').addEventListener('click', () => {
@@ -355,22 +357,6 @@ export function renderMesa(container, config, onCambiarRival) {
     estadoIA = crearEstadoIA();
     chamuyo = crearEstadoChamuyo();
     historialRonda = [];
-    if (quien === 1) {
-      const evMap = {
-        CANTAR_ENVIDO: 'envido',
-        CANTAR_REAL_ENVIDO: 'envido',
-        CANTAR_FALTA_ENVIDO: 'envido',
-        CANTAR_TRUCO: 'truco',
-        CANTAR_RETRUCO: 'truco',
-        CANTAR_VALE_CUATRO: 'truco',
-        QUIERO: 'quiero',
-        NO_QUIERO: 'no_quiero'
-      };
-      if (evMap[jugada.tipo]) {
-        mostrarGlobo(evMap[jugada.tipo], Math.random() < 0.4);
-      }
-    }
-
     render();
     programarTurnoIA();
   });
