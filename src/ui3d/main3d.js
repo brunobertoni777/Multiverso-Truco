@@ -13,6 +13,7 @@ import { crearEconomia } from '../economy/monedas.js';
 import { crearEscena, normalizarCalidad } from './escena.js';
 import { crearVistaCartas } from './cartas3d.js';
 import { crearControles3d } from './controles3d.js';
+import { crearPersonaje3d } from './personajes.js';
 
 // Reexportado para los tests: la vista 3D usa las mismas funciones del motor,
 // no una copia de las reglas.
@@ -110,6 +111,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
 
   let escena = null;
   let vista = null;
+  let personaje = null;
   let controles = null;
   let raf = null;
   let observadorResize = null;
@@ -218,13 +220,16 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       const claseTell = evaluarTell(rival.id, tell);
       avatarEl.className = `text-2xl inline-block ${claseTell}`;
     }
+    if (personaje) personaje.alEvento(evento, { mintiendo: tell });
   }
 
   function actualizarGloboAnclado() {
     if (!escena || !globoEl || globoEl.classList.contains('hidden')) return;
     const ancho = root.clientWidth;
     const alto = root.clientHeight;
-    const punto = escena.proyectarAPantalla(escena.obtenerPosicionRival(), ancho, alto);
+    const punto = personaje
+      ? personaje.proyectarCabeza(escena.camara, ancho, alto)
+      : escena.proyectarAPantalla(escena.obtenerPosicionRival(), ancho, alto);
     globoEl.style.left = `${punto.x}px`;
     globoEl.style.top = `${punto.y}px`;
     globoEl.style.opacity = punto.visible ? '1' : '0';
@@ -233,6 +238,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   function actualizarHUD() {
     const indEstado = container.querySelector('#ind-estado-ia');
     if (indEstado) indEstado.textContent = estadoIA.tilteado > 0 ? '🔥 Tilteado' : rival.estilo;
+    if (personaje) personaje.setTilteado(estadoIA.tilteado > 0);
 
     const pts0 = container.querySelector('#pts-j0');
     const pts1 = container.querySelector('#pts-j1');
@@ -284,6 +290,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
         estadoIA = actualizarEstadoIA(estadoIA, estado.ultimoEvento, 1);
         chamuyo = crearEstadoChamuyo();
         historialRonda = [];
+        personaje?.alEvento('reparto');
         render();
         programarTurnoIA();
       });
@@ -303,6 +310,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
         memoria = crearMemoriaRival();
         chamuyo = crearEstadoChamuyo();
         historialRonda = [];
+        personaje?.alEvento('reparto');
         render();
         programarTurnoIA();
       });
@@ -343,6 +351,15 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     });
   }
 
+  function reaccionarFin() {
+    if (!personaje) return;
+    if (estado.fase === FASES.FIN_PARTIDA) {
+      personaje.alEvento(estado.ganadorPartida === 1 ? 'ganar_partida' : 'perder_partida');
+    } else if (estado.fase === FASES.FIN_RONDA) {
+      personaje.alEvento(estado.ultimoEvento?.ganador === 1 ? 'ganar_ronda' : 'perder_ronda');
+    }
+  }
+
   function ejecutarAccion(jugada, quien = 0, opcionesAnim = {}) {
     const previo = estado;
     let cartaJugada = null;
@@ -365,9 +382,14 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       registrarLog(`Envido resuelto [${t0} vs ${t1}]`);
     }
 
-    if (quien === 1 && EV_MAP[jugada.tipo]) {
-      mostrarGlobo(EV_MAP[jugada.tipo], Math.random() < 0.4);
+    if (quien === 1) {
+      if (jugada.tipo === 'JUGAR_CARTA') personaje?.alEvento('carta');
+      if (EV_MAP[jugada.tipo]) {
+        mostrarGlobo(EV_MAP[jugada.tipo], Math.random() < 0.4);
+      }
     }
+
+    reaccionarFin();
 
     render(previo, {
       cartaJugada,
@@ -441,6 +463,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     memoria = crearMemoriaRival();
     chamuyo = crearEstadoChamuyo();
     historialRonda = [];
+    personaje?.alEvento('reparto');
     render();
     programarTurnoIA();
   });
@@ -464,6 +487,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   selectorCalidad.addEventListener('change', () => {
     config.calidad3d = normalizarCalidad(selectorCalidad.value);
     if (escena) escena.setCalidad(config.calidad3d);
+    if (personaje) personaje.setCalidad(config.calidad3d);
     if (opciones.onCalidad) opciones.onCalidad(config.calidad3d);
   });
 
@@ -501,6 +525,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     const dt = ultimoFrame ? Math.min(70, ahora - ultimoFrame) : 16;
     ultimoFrame = ahora;
     escena.actualizar(dt / 1000);
+    personaje?.actualizar(dt / 1000);
     escena.render();
     vista.actualizar(dt);
     actualizarGloboAnclado();
@@ -559,6 +584,21 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
         return;
       }
 
+      personaje = crearPersonaje3d({
+        THREE: escena.THREE,
+        escena: escena.escena,
+        personajeId: rival.id,
+        calidad: calidadInicial,
+        reducido
+      });
+      if (!activo) {
+        personaje.dispose();
+        personaje = null;
+        vista.dispose();
+        escena.dispose();
+        return;
+      }
+
       controles = crearControles3d({
         THREE: escena.THREE,
         camara: escena.camara,
@@ -592,6 +632,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       bajoFpsDesde = 0;
 
       render(null, { animar: true });
+      mostrarGlobo('inicio', false);
       raf = requestAnimationFrame(bucle);
       programarTurnoIA();
 
@@ -621,6 +662,8 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     if (canvas) canvas.removeEventListener('webglcontextlost', onContextLost);
     if (controles) controles.dispose();
     controles = null;
+    if (personaje) personaje.dispose();
+    personaje = null;
     if (vista) vista.dispose();
     vista = null;
     if (escena) escena.dispose();

@@ -391,43 +391,8 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
   lampara.position.set(-1.18, 0, -1.35);
   escena.add(lampara);
 
-  // --- Silueta del rival (ancla de los globos de diálogo) ---
-  const rivalGrupo = new THREE.Group();
-  const torsoGeo = new THREE.CylinderGeometry(0.2, 0.32, 0.62, 12);
-  const rivalMat = new THREE.MeshStandardMaterial({ color: 0x24160e, roughness: 0.9 });
-  const torso = new THREE.Mesh(torsoGeo, rivalMat);
-  torso.position.y = 1.08;
-  torso.castShadow = ajustes.sombras;
-  rivalGrupo.add(torso);
-  registro.agregar(torsoGeo);
-  registro.agregar(rivalMat);
-
-  const cabezaGeo = new THREE.SphereGeometry(0.145, 18, 14);
-  const cabezaMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.88 });
-  const cabeza = new THREE.Mesh(cabezaGeo, cabezaMat);
-  cabeza.position.y = 1.52;
-  cabeza.castShadow = ajustes.sombras;
-  rivalGrupo.add(cabeza);
-  registro.agregar(cabezaGeo);
-  registro.agregar(cabezaMat);
-
-  const sombreroGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.07, 16);
-  const alaGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.022, 18);
-  const sombreroMat = new THREE.MeshStandardMaterial({ color: 0x1a0f08, roughness: 0.72 });
-  const sombrero = new THREE.Mesh(sombreroGeo, sombreroMat);
-  sombrero.position.y = 1.68;
-  const ala = new THREE.Mesh(alaGeo, sombreroMat);
-  ala.position.y = 1.64;
-  rivalGrupo.add(sombrero);
-  rivalGrupo.add(ala);
-  registro.agregar(sombreroGeo);
-  registro.agregar(alaGeo);
-  registro.agregar(sombreroMat);
-
-  rivalGrupo.position.set(0, 0, -1.62);
-  escena.add(rivalGrupo);
-
-  // Posición del ancla del globo: sobre la cabeza del rival.
+  // La silueta fija del rival fue reemplazada por el personaje low-poly de
+  // src/ui3d/personajes.js. Se mantiene un ancla de respaldo para el globo.
   const posicionRival = new THREE.Vector3(0, 1.92, -1.62);
 
   // --- Cámara / responsive ---
@@ -440,16 +405,16 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
     const h = Math.max(1, alto || canvas.clientHeight || window.innerHeight);
     vertical = h > w;
     camara.aspect = w / h;
-    camara.fov = vertical ? 72 : 60;
+    camara.fov = vertical ? 72 : 66;
 
     if (vertical) {
       baseY = 1.26;
       camara.position.set(0, baseY, 1.9);
-      camara.lookAt(0, 0.8, 0);
+      camara.lookAt(0, 0.84, 0);
     } else {
-      baseY = 1.2;
-      camara.position.set(0, baseY, 1.45);
-      camara.lookAt(0, 0.82, -0.25);
+      baseY = 1.22;
+      camara.position.set(0, baseY, 1.5);
+      camara.lookAt(0, 1.0, -0.25);
     }
     camara.updateProjectionMatrix();
     renderer.setSize(w, h, false);
