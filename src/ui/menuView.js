@@ -14,6 +14,8 @@ export function renderMenu(container, configActual, onJugar) {
     modo: configActual.modo || 'clasico',
     render3d: Boolean(configActual.render3d),
     calidad3d: configActual.calidad3d || 'alta',
+    ritmo: configActual.ritmo || 'normal',
+    textoGrande: Boolean(configActual.textoGrande),
     arcade: false,
     practica: false
   };
@@ -77,6 +79,18 @@ export function renderMenu(container, configActual, onJugar) {
               <option value="media" ${cfg.calidad3d === 'media' ? 'selected' : ''}>Media</option>
               <option value="baja" ${cfg.calidad3d === 'baja' ? 'selected' : ''}>Baja</option>
             </select>
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Ritmo del juego:</span>
+            <select id="opt-ritmo" class="btn-madera text-xs py-1 px-2" aria-label="Ritmo del juego">
+              <option value="lento" ${cfg.ritmo === 'lento' ? 'selected' : ''}>Lento</option>
+              <option value="normal" ${cfg.ritmo === 'normal' ? 'selected' : ''}>Normal</option>
+              <option value="rapido" ${cfg.ritmo === 'rapido' ? 'selected' : ''}>Rápido</option>
+            </select>
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Texto grande:</span>
+            <input id="opt-texto-grande" type="checkbox" ${cfg.textoGrande ? 'checked' : ''} class="w-5 h-5 accent-[#c9a24b]" aria-label="Texto grande" />
           </label>
           <label class="flex items-center justify-between gap-2 opacity-60">
             <span>Modo Arcade:</span>
@@ -182,7 +196,9 @@ export function renderMenu(container, configActual, onJugar) {
       sonido: container.querySelector('#opt-sonido').checked,
       modo: container.querySelector('#opt-modo').value,
       render3d: container.querySelector('#opt-vista').value === '3d',
-      calidad3d: container.querySelector('#opt-calidad3d').value
+      calidad3d: container.querySelector('#opt-calidad3d').value,
+      ritmo: container.querySelector('#opt-ritmo').value,
+      textoGrande: container.querySelector('#opt-texto-grande').checked
     });
   });
 

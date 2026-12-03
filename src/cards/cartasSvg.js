@@ -1,48 +1,48 @@
 const COLORES_PALO = {
-  espada: '#1e3a5f',
-  basto: '#2f5233',
-  oro: '#b8860b',
-  copa: '#7a1f2b'
+  espada: '#123a6d',   // azul oscuro saturado
+  basto: '#0f5a2e',   // verde oscuro saturado
+  oro: '#f4c400',     // amarillo intenso (borde marrón)
+  copa: '#c1121f'     // rojo fuerte
 };
 
 function iconoPalo(palo, x, y, s = 1) {
   const c = COLORES_PALO[palo] || '#2b1a10';
   if (palo === 'espada') {
-    return `<g transform="translate(${x},${y}) scale(${s})">
-      <path d="M0,-12 L3,-3 L2,7 L-2,7 L-3,-3 Z" fill="${c}"/>
-      <rect x="-6" y="6" width="12" height="2.2" rx="1" fill="#c9a24b"/>
-      <rect x="-1.5" y="8" width="3" height="4" fill="#2b1a10"/>
+    return `<g transform="translate(${x},${y}) scale(${s})" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round">
+      <path d="M0,-15 L4,-4 L2.5,8 L-2.5,8 L-4,-4 Z" fill="${c}"/>
+      <rect x="-7" y="7" width="14" height="2.6" rx="1" fill="#c9a24b"/>
+      <rect x="-1.8" y="9" width="3.6" height="5" fill="#2b1a10"/>
     </g>`;
   }
   if (palo === 'basto') {
-    return `<g transform="translate(${x},${y}) scale(${s})">
-      <path d="M-3,-11 C-4,-4 -3,6 -2,11 L2,11 C3,6 4,-4 3,-11 Z" fill="${c}"/>
-      <circle cx="-3" cy="-3" r="1.5" fill="#4a2c17"/>
-      <circle cx="3" cy="2" r="1.5" fill="#4a2c17"/>
+    return `<g transform="translate(${x},${y}) scale(${s})" stroke="#0b0b0b" stroke-width="1" stroke-linejoin="round">
+      <path d="M-4,-14 C-5,-5 -4,8 -2,14 L2,14 C4,8 5,-5 4,-14 Z" fill="${c}"/>
+      <circle cx="-3.5" cy="-4" r="1.9" fill="#4a2c17"/>
+      <circle cx="3.5" cy="3" r="1.9" fill="#4a2c17"/>
     </g>`;
   }
   if (palo === 'oro') {
     return `<g transform="translate(${x},${y}) scale(${s})">
-      <circle cx="0" cy="0" r="8.5" fill="#d4af37" stroke="#8a6508" stroke-width="1.5"/>
-      <circle cx="0" cy="0" r="4.5" fill="none" stroke="#fff3d6" stroke-width="1"/>
+      <circle cx="0" cy="0" r="10.5" fill="${COLORES_PALO.oro}" stroke="#7a4a00" stroke-width="1.8"/>
+      <circle cx="0" cy="0" r="5.5" fill="none" stroke="#fff3d6" stroke-width="1"/>
     </g>`;
   }
   // copa
-  return `<g transform="translate(${x},${y}) scale(${s})">
-    <path d="M-7,-9 H7 L5,1 C4,4 -4,4 -5,1 Z" fill="${c}"/>
-    <rect x="-1.5" y="3" width="3" height="6" fill="#c9a24b"/>
-    <rect x="-5" y="9" width="10" height="2.5" rx="1" fill="#c9a24b"/>
+  return `<g transform="translate(${x},${y}) scale(${s})" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round">
+    <path d="M-8.5,-11 H8.5 L6,1.5 C5,5 -5,5 -6,1.5 Z" fill="${c}"/>
+    <rect x="-1.8" y="4" width="3.6" height="7" fill="#c9a24b"/>
+    <rect x="-6" y="11" width="12" height="3" rx="1" fill="#c9a24b"/>
   </g>`;
 }
 
 const PLANTILLAS_POS = {
-  1: [[50, 70, 1.8]],
-  2: [[50, 44, 1.15], [50, 96, 1.15]],
-  3: [[50, 38, 1.05], [50, 70, 1.05], [50, 102, 1.05]],
-  4: [[35, 44, 1.0], [65, 44, 1.0], [35, 96, 1.0], [65, 96, 1.0]],
-  5: [[35, 42, 0.95], [65, 42, 0.95], [50, 70, 0.95], [35, 98, 0.95], [65, 98, 0.95]],
-  6: [[35, 38, 0.9], [65, 38, 0.9], [35, 70, 0.9], [65, 70, 0.9], [35, 102, 0.9], [65, 102, 0.9]],
-  7: [[35, 36, 0.85], [65, 36, 0.85], [50, 53, 0.85], [35, 72, 0.85], [65, 72, 0.85], [35, 102, 0.85], [65, 102, 0.85]]
+  1: [[50, 70, 2.25]],
+  2: [[50, 44, 1.45], [50, 96, 1.45]],
+  3: [[50, 38, 1.32], [50, 70, 1.32], [50, 102, 1.32]],
+  4: [[35, 44, 1.25], [65, 44, 1.25], [35, 96, 1.25], [65, 96, 1.25]],
+  5: [[35, 42, 1.2], [65, 42, 1.2], [50, 70, 1.2], [35, 98, 1.2], [65, 98, 1.2]],
+  6: [[35, 38, 1.15], [65, 38, 1.15], [35, 70, 1.15], [65, 70, 1.15], [35, 102, 1.15], [65, 102, 1.15]],
+  7: [[35, 36, 1.1], [65, 36, 1.1], [50, 53, 1.1], [35, 72, 1.1], [65, 72, 1.1], [35, 102, 1.1], [65, 102, 1.1]]
 };
 
 function esBrava(palo, numero) {
@@ -72,17 +72,17 @@ export function dibujarCarta(palo, numero) {
     `;
   } else {
     const pts = PLANTILLAS_POS[numero] || PLANTILLAS_POS[1];
-    centro = pts.map(([x, y, s]) => iconoPalo(palo, x, y, s)).join('');
+    centro = pts.map(([x, y, s]) => iconoPalo(palo, x, y, s * 1.25)).join('');
   }
 
   return `<svg viewBox="0 0 100 140" class="w-full h-full block" aria-hidden="true">
-    <rect x="1" y="1" width="98" height="138" rx="9" fill="#f6ecd4" stroke="${brava ? '#c9a24b' : '#2b1a10'}" stroke-width="${brava ? '2.5' : '1.5'}"/>
+    <rect x="1.5" y="1.5" width="97" height="137" rx="9" fill="#f2e6c9" stroke="#0b0b0b" stroke-width="3"/>
     ${marco}
-    <text x="11" y="21" font-size="14" font-weight="800" fill="${color}" font-family="Inter, sans-serif">${numero}</text>
-    ${iconoPalo(palo, 15, 31, 0.48)}
+    <text x="11" y="24" font-size="31" font-weight="800" fill="${color}" font-family="Inter, sans-serif" stroke="#0b0b0b" stroke-width="0.6" paint-order="stroke">${numero}</text>
+    ${iconoPalo(palo, 16, 36, 0.6)}
     <g transform="rotate(180 50 70)">
-      <text x="11" y="21" font-size="14" font-weight="800" fill="${color}" font-family="Inter, sans-serif">${numero}</text>
-      ${iconoPalo(palo, 15, 31, 0.48)}
+      <text x="11" y="24" font-size="31" font-weight="800" fill="${color}" font-family="Inter, sans-serif" stroke="#0b0b0b" stroke-width="0.6" paint-order="stroke">${numero}</text>
+      ${iconoPalo(palo, 16, 36, 0.6)}
     </g>
     ${centro}
   </svg>`;

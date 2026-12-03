@@ -4,10 +4,15 @@
 
 import { PALOS, VALORES } from '../engine/motor.js';
 import { dibujarCarta, dibujarDorso } from '../cards/cartasSvg.js';
+import { emit } from '../events.js';
 import { crearRegistroDisposables, obtenerAjustesCalidad } from './escena.js';
+import { factorRitmo, msCentroRival, msRecoger, escalarMs } from './ritmo3d.js';
 
-const ANCHO_CARTA = 0.24;
-const ALTO_CARTA = 0.33;
+const ANCHO_CARTA = 0.42;   // ETAPA 12J: +~75%; 5:7 con ALTO_CARTA
+const ALTO_CARTA = 0.588;   // 5:7
+const GROSOR_CARTA = 0.003;
+const ALTURA_PANO = 0.772;  // altura paño mesa
+const ALTURA_APOYO = ALTURA_PANO + GROSOR_CARTA + 0.003; // +3mm; polygonOffset + renderOrder
 
 export function claveCarta(carta) {
   if (!carta) return 'dorso';
@@ -94,8 +99,11 @@ function cargarImagen(src) {
   });
 }
 
-function crearFabricaTexturas(THREE, registro) {
+function crearFabricaTexturas(THREE, registro, renderer = null, estilo = 'toon') {
   const cache = new Map();
+  const retro = estilo === 'retro' || estilo === 'retro-oscuro';
+  const maxAniso = renderer && renderer.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function'
+    ? renderer.capabilities.getMaxAnisotropy() : 16;
 
   function dibujarEnCanvas(svg, ancho, alto, fondo) {
     const canvas = document.createElement('canvas');
@@ -124,7 +132,16 @@ function crearFabricaTexturas(THREE, registro) {
     }
     const textura = new THREE.CanvasTexture(canvas);
     textura.colorSpace = THREE.SRGBColorSpace;
-    textura.anisotropy = 4;
+    textura.anisotropy = maxAniso;                       // anisotropía máxima del dispositivo
+    if (retro) {
+      textura.magFilter = THREE.NearestFilter;           // Retro oscuro: NearestFilter
+      textura.minFilter = THREE.NearestFilter;
+      textura.generateMipmaps = false;
+    } else {
+      textura.magFilter = THREE.LinearFilter;            // Toon limpio: LinearMipmapLinearFilter
+      textura.minFilter = THREE.LinearMipmapLinearFilter;
+      textura.generateMipmaps = true;
+    }
     textura.needsUpdate = true;
     registro.agregar(textura);
     cache.set(clave, textura);
@@ -132,8 +149,9 @@ function crearFabricaTexturas(THREE, registro) {
   }
 
   async function precargar(anchoBase) {
-    const ancho = Math.max(160, Math.round(anchoBase));
-    const alto = Math.round(ancho * 1.4);
+    // ETAPA 12J: textura de cara 512x768; no 64x96 para 3D Toon.
+    const ancho = 512;
+    const alto = 768;
     const tareas = [];
     for (const palo of PALOS) {
       for (const valor of VALORES) {
@@ -158,11 +176,14 @@ function crearFabricaTexturas(THREE, registro) {
   return { precargar, obtenerCara, obtenerDorso, tamano: () => cache.size };
 }
 
+// Mano del jugador más arriba sobre la mesa y con más separación entre cartas.
 const POS_MANO_J0 = [
-  { x: -0.33, y: 0.807, z: 0.38, rx: 0.5, ry: 0, rz: 0.07 },
-  { x: 0, y: 0.81, z: 0.41, rx: 0.48, ry: 0, rz: 0 },
-  { x: 0.33, y: 0.807, z: 0.38, rx: 0.5, ry: 0, rz: -0.07 }
+  { x: -0.42, y: 0.812, z: 0.45, rx: 0.5, ry: 0, rz: 0.06 },
+  { x: 0, y: 0.815, z: 0.47, rx: 0.48, ry: 0, rz: 0 },
+  { x: 0.42, y: 0.812, z: 0.45, rx: 0.5, ry: 0, rz: -0.06 }
 ];
+
+const SEPARACION_MANO_J0 = 0.085;
 
 const POS_MANO_J1 = [
   { x: -0.28, y: 0.81, z: -0.42, rx: Math.PI + 0.45, ry: 0, rz: -0.06 },
@@ -172,29 +193,54 @@ const POS_MANO_J1 = [
 
 const POS_DECK = { x: 0.72, y: 0.83, z: -0.3, rx: 0.1, ry: 0.2, rz: 0.05 };
 
+// Zona de bazas: tres columnas (baza 1, 2, 3). En cada columna la carta del
+// jugador (sur) y la del rival (norte) quedan enfrentadas. No se recogen al
+// cerrar cada baza; permanecen hasta el final de la ronda.
+// ETAPA 12J: grilla 3 columnas (baza1,2,3) x 2 filas (rival arriba, jugador abajo).
+// Posiciones FIJAS, sin superposición, separación >=15% del ancho de carta. Planas.
+const ANCHO_COLUMNA = ANCHO_CARTA * 1.30; // gap ~30%; zona >=60% ancho mesa
+const Z_FILA = ALTO_CARTA * 0.55 + 0.03;  // filas separadas; sin solapar
+const MESA_JUEGO_MIN_RATIO = 0.6;         // zona de juego >=60% ancho mesa
 function posicionMesa(quien, baza) {
+  const col = Math.max(0, Math.min(2, (baza || 0))) - 1; // baza idx 0,1,2 -> -1,0,1
+  const x = col * ANCHO_COLUMNA;
+  // rival arriba (z-), jugador abajo (z+); planas sobre la mesa sin inclinación.
   return {
-    x: quien === 0 ? 0.2 : -0.2,
-    y: 0.804,
-    z: -0.18 + baza * 0.12,
-    rx: 0.18,
-    ry: quien === 0 ? 0.03 : -0.03,
-    rz: quien === 0 ? 0.03 : -0.03
+    x,
+    y: ALTURA_APOYO,
+    z: quien === 0 ? Z_FILA : -Z_FILA,
+    rx: 0, ry: 0, rz: 0
   };
 }
 
-export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reducido = false } = {}) {
+function aplicarMarca(visual) {
+  const em = visual.emisivo || 0;
+  const op = visual.atenuada ? 0.74 : 1;
+  for (const m of visual.materiales || []) {
+    if (m.emissive && typeof m.emissive.setHex === 'function') {
+      m.emissive.setHex(em);
+      m.emissiveIntensity = em ? 0.55 : 0;
+    }
+    if ('opacity' in m) {
+      m.opacity = visual.removida ? m.opacity : op;
+      if (em || visual.atenuada || visual.parda) m.transparent = true;
+    }
+  }
+}
+
+export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reducido = false, ritmo = 'normal', renderer = null, estilo = 'toon' } = {}) {
   const ajustes = obtenerAjustesCalidad(calidad);
   const registro = crearRegistroDisposables();
   const tweens = crearSistemaTweens();
   const raiz = new THREE.Group();
   raiz.name = 'cartas3d';
   escena.add(raiz);
+  let ritmoActual = ritmo;
 
-  const fabrica = crearFabricaTexturas(THREE, registro);
+  const fabrica = crearFabricaTexturas(THREE, registro, renderer, estilo);
   const dimensiones = await fabrica.precargar(ajustes.anchoTextura);
 
-  const geometriaCuerpo = new THREE.BoxGeometry(ANCHO_CARTA, 0.006, ALTO_CARTA);
+  const geometriaCuerpo = new THREE.BoxGeometry(ANCHO_CARTA, GROSOR_CARTA * 2, ALTO_CARTA);
   const geometriaPlano = new THREE.PlaneGeometry(ANCHO_CARTA, ALTO_CARTA);
   registro.agregar(geometriaCuerpo);
   registro.agregar(geometriaPlano);
@@ -212,10 +258,13 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
   let indiceSeleccion = -1;
   let anterior = null;
   let hoverActual = 0;
+  let timerCentroRival = null;
 
   function duracion(ms) {
-    return reducido ? 0 : ms;
+    return reducido ? 0 : Math.round(ms * factorRitmo(ritmoActual));
   }
+
+  function setRitmo(nuevo) { ritmoActual = nuevo; }
 
   function programar(fn, ms) {
     if (reducido) {
@@ -225,7 +274,7 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     const id = setTimeout(() => {
       temporizadores.delete(id);
       fn();
-    }, ms);
+    }, Math.round(ms * factorRitmo(ritmoActual)));
     temporizadores.add(id);
     return id;
   }
@@ -240,6 +289,7 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     });
     const cuerpo = new THREE.Mesh(geometriaCuerpo, materialCuerpo);
     cuerpo.castShadow = true;
+    cuerpo.renderOrder = 9;
     grupo.add(cuerpo);
     registro.agregar(materialCuerpo);
 
@@ -252,7 +302,10 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     });
     const planoFrente = new THREE.Mesh(geometriaPlano, materialCara);
     planoFrente.rotation.x = -Math.PI / 2;
-    planoFrente.position.y = 0.004;
+    planoFrente.position.y = GROSOR_CARTA - 0.0005; // +3mm; no se hunde ni se corta
+    planoFrente.renderOrder = 11;                  // renderOrder mayor que el paño
+    materialCara.polygonOffset = true; materialCara.polygonOffsetFactor = -1; materialCara.polygonOffsetUnits = -1;
+    materialCara.depthWrite = true;
     grupo.add(planoFrente);
     registro.agregar(materialCara);
 
@@ -265,7 +318,8 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     });
     const planoDorso = new THREE.Mesh(geometriaPlano, materialDorso);
     planoDorso.rotation.x = Math.PI / 2;
-    planoDorso.position.y = -0.004;
+    planoDorso.position.y = -(GROSOR_CARTA - 0.0005);
+    planoDorso.renderOrder = 9;
     grupo.add(planoDorso);
     registro.agregar(materialDorso);
 
@@ -282,6 +336,7 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     grupo.rotation.set(POS_DECK.rx, POS_DECK.ry, POS_DECK.rz);
     grupo.userData.carta3d = { clave, tipo, indice };
     grupo.userData.indiceJugador = indice;
+    grupo.renderOrder = 10; // renderOrder mayor que paño
     raiz.add(grupo);
 
     const visual = {
@@ -298,7 +353,12 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
       seleccion: 0,
       seleccionObjetivo: 0,
       tween: null,
-      removida: false
+      removida: false,
+      escalaExtra: 0,
+      centroRival: false,
+      emisivo: 0,
+      atenuada: false,
+      parda: false
     };
     return visual;
   }
@@ -400,7 +460,7 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     const centro = (total - 1) / 2;
     return {
       ...base,
-      x: base.x - (indice - centro) * 0.055
+      x: base.x - (indice - centro) * SEPARACION_MANO_J0
     };
   }
 
@@ -414,18 +474,8 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
   }
 
   function crearManoJ0(cartas, { animar = true } = {}) {
-    ordenJ0 = cartas.map(claveCarta);
-    cartas.forEach((carta, indice) => {
-      const visual = crearCarta(carta, { tipo: 'mano0', indice });
-      manoJ0.set(visual.clave, visual);
-      const destino = posicionManoJ0(indice, cartas.length);
-      moverCarta(visual, destino, {
-        duracionMs: animar ? 420 : 0,
-        retrasoMs: animar ? indice * 80 : 0,
-        arco: animar ? 0.16 : 0
-      });
-    });
-    aplicarJugables();
+    // ETAPA 12J: la mano del jugador vive en el HUD HTML; no se crean cartas 3D.
+    ordenJ0 = []; // no hay manoJ0 3D
   }
 
   function crearManoJ1(cantidad, { animar = true } = {}) {
@@ -488,13 +538,28 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
   }
 
   function obtenerJugables() {
-    const lista = [];
-    ordenJ0.forEach((clave, indice) => {
-      if (!indicesJugables.has(indice)) return;
-      const visual = manoJ0.get(clave);
-      if (visual && !visual.removida) lista.push({ indice, objeto: visual.grupo });
-    });
-    return lista;
+    // ETAPA 12J: no hay cartas de mano 3D; jugadas desde HUD HTML.
+    return [];
+  }
+
+  // ETAPA 12J: ampliar carta de la mesa (no mano). Devuelve {carta, objeto} o null.
+  function obtenerCartaDesdeObjeto(objeto) {
+    let actual = objeto;
+    while (actual) {
+      const info = actual.userData && actual.userData.carta3d;
+      if (info && (info.tipo === 'mesa0' || info.tipo === 'mesa1')) {
+        const mapa = info.tipo === 'mesa0' ? mesaJ0 : mesaJ1;
+        const visual = mapa.get(info.clave);
+        return visual ? { carta: visual.carta, objeto: actual, quien: info.tipo === 'mesa0' ? 0 : 1 } : null;
+      }
+      actual = actual.parent;
+    }
+    return null;
+  }
+  function obtenerCartasMesa() {
+    const out = [];
+    for (const mapa of [mesaJ0, mesaJ1]) for (const v of mapa.values()) if (!v.removida) out.push(v.grupo);
+    return out;
   }
 
   function obtenerIndiceDesdeObjeto(objeto) {
@@ -509,35 +574,8 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
   }
 
   function sincronizarManoJ0(estado, contexto) {
-    const deseadas = estado.manos[0].map(claveCarta);
-    const pendientes = contexto.pendientes;
-    const jugadaClave = contexto.cartaJugada ? claveCarta(contexto.cartaJugada) : null;
-
-    for (const [clave, visual] of [...manoJ0]) {
-      if (deseadas.includes(clave)) continue;
-      manoJ0.delete(clave);
-      if (jugadaClave && clave === jugadaClave && contexto.quienJugada === 0) {
-        pendientes.set(clave, visual);
-      } else {
-        quitarCarta(visual, { fade: true, ms: 260 });
-      }
-    }
-
-    deseadas.forEach((clave, indice) => {
-      if (manoJ0.has(clave)) return;
-      const carta = estado.manos[0][indice];
-      const visual = crearCarta(carta, { tipo: 'mano0', indice });
-      manoJ0.set(clave, visual);
-      moverCarta(visual, posicionManoJ0(indice, deseadas.length), {
-        duracionMs: 300,
-        retrasoMs: indice * 40,
-        arco: 0.1
-      });
-    });
-
-    ordenJ0 = deseadas;
-    reacomodarManoJ0();
-    aplicarJugables();
+    // ETAPA 12J: no hay mano 3D del jugador; sólo la carta en la mesa al jugarla.
+    // `sincronizarMesa` crea la carta jugada; no duplicar ni reacomodar manoJ0.
   }
 
   function sincronizarManoJ1(estado, contexto) {
@@ -599,44 +637,100 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
         visual.tipo = `mesa${quien}`;
         visual.grupo.userData.carta3d.tipo = visual.tipo;
 
+        const destino = posicionMesaDe(quien, baza);
         const azotar = contexto.azotar && quien === 0 && jugadaClave === clave;
-        moverCarta(visual, posicionMesaDe(quien, baza), {
-          duracionMs: azotar ? 120 : 340,
-          arco: azotar ? 0.04 : 0.14,
-          alTerminar: azotar
-            ? () => {
-                // Pequeño golpe visual; los efectos de viveza llegan en la etapa 12D.
-                tweens.agregar({
-                  duracion: duracion(130),
-                  actualizar(p) {
-                    const golpe = Math.sin(p * Math.PI) * 0.12;
-                    visual.rotBase.x = 0.2 - golpe;
-                    visual.rotBase.z = (quien === 0 ? 0.03 : -0.03) + Math.sin(p * Math.PI * 2) * 0.04;
-                  }
-                });
-              }
-            : undefined
+        const ms = escalarMs(azotar ? 120 : 340, ritmoActual);
+        if (azotar) {
+          // ETAPA 12D: emite para efectos3d (cámara tiembla + polvo + golpe en madera).
+          emit('carta_azotada', { quien, carta: visual.carta || null, clave, baza, pos: [visual.posBase.x, visual.posBase.y, visual.posBase.z], fuerza: 1 });
+        }
+        const alTerminar = azotar
+          ? () => {
+              tweens.agregar({
+                duracion: duracion(130),
+                actualizar(p) {
+                  const golpe = Math.sin(p * Math.PI) * 0.12;
+                  visual.rotBase.x = -golpe;            // temblor momentáneo; reposo plano rx=0
+                  visual.rotBase.z = Math.sin(p * Math.PI * 2) * 0.04;
+                }
+              });
+            }
+          : undefined;
+
+        // ETAPA 12J: posición FIJA en grilla 3x2; sin superposición ni centro temporal.
+        moverCarta(visual, destino, {
+          duracionMs: ms,
+          arco: 0,
+          alTerminar
         });
       });
     });
   }
 
-  function levantarBaza(indice, estado) {
-    const claves = [];
-    for (const quien of [0, 1]) {
-      const carta = estado.mesa[quien] && estado.mesa[quien][indice];
-      if (carta) claves.push({ quien, clave: claveCarta(carta) });
+  // Marca la ganadora/perdedora de cada baza. Ganadora: resplandor dorado.
+  // Perdedora: atenuada levemente. Parda: símbolo y sin atenuar.
+  function marcarBazas(estado) {
+    const bazas = estado.bazas || [];
+    for (const mapa of [mesaJ0, mesaJ1]) {
+      for (const visual of mapa.values()) { resetMarca(visual); }
     }
-    programar(() => {
-      for (const { quien, clave } of claves) {
-        const mapa = quien === 0 ? mesaJ0 : mesaJ1;
-        const visual = mapa.get(clave);
-        if (!visual || visual.removida) continue;
-        ocultas.add(`${quien}:${clave}`);
-        mapa.delete(clave);
-        quitarCarta(visual, { fade: true, ms: 560 });
-      }
-    }, 240);
+    bazas.forEach((res, idx) => {
+      const j0 = encontrarMesa(mesaJ0, idx);
+      const j1 = encontrarMesa(mesaJ1, idx);
+      const parda = res === 'parda';
+      const ganador = parda ? null : res;
+      if (j0) setMarca(j0, { emisivo: parda ? 0xb8b8b8 : (ganador === 0 ? 0xffd56a : 0), atenuada: !parda && ganador !== 0, parda });
+      if (j1) setMarca(j1, { emisivo: parda ? 0xb8b8b8 : (ganador === 1 ? 0xffd56a : 0), atenuada: !parda && ganador !== 1, parda });
+    });
+  }
+
+  function encontrarMesa(mapa, idx) {
+    for (const visual of mapa.values()) {
+      if (visual.indice === idx) return visual;
+    }
+    return null;
+  }
+
+  function resetMarca(visual) { setMarca(visual, { emisivo: 0, atenuada: false, parda: false }); }
+  function setMarca(visual, marca) {
+    visual.emisivo = marca.emisivo || 0;
+    visual.atenuada = Boolean(marca.atenuada);
+    visual.parda = Boolean(marca.parda);
+    visual.grupo.userData.parda = visual.parda;
+    visual.grupo.userData.ganadorBaza = visual.emisivo === 0xffd56a;
+  }
+
+  // Al terminar la ronda se recogen las cartas con animación (no al cerrar cada baza).
+  function recolectarMesa({ ms } = {}) {
+    const duracionMs = ms ?? msRecoger(ritmoActual);
+    const objetivos = [...mesaJ0.values(), ...mesaJ1.values()].filter((v) => !v.removida);
+    for (const visual of objetivos) {
+      const mapa = mesaJ0.has(visual.clave) ? mesaJ0 : mesaJ1;
+      const desde = visual.grupo.position.clone();
+      const quien = mapa === mesaJ0 ? 0 : 1;
+      const destinoCentro = { x: 0.72, y: 0.83 + 0.2, z: -0.3 };
+      mapa.delete(visual.clave);
+      visual.removida = true;
+      tweens.agregar({
+        duracion: reducido ? 0 : duracionMs,
+        easing: easingSalida,
+        actualizar(p) {
+          visual.grupo.position.set(
+            desde.x + (destinoCentro.x - desde.x) * p,
+            desde.y + (destinoCentro.y - desde.y) * p + Math.sin(p * Math.PI) * 0.18,
+            desde.z + (destinoCentro.z - desde.z) * p
+          );
+          for (const m of visual.materiales) m.opacity = 1 - p;
+        },
+        alTerminar() {
+          if (visual.grupo.parent === raiz) raiz.remove(visual.grupo);
+          destruirCarta(visual);
+        }
+      });
+      // silenciar no-unused
+      void quien;
+    }
+    ocultas.clear();
   }
 
   function sincronizar(estado, contexto = {}) {
@@ -655,9 +749,10 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
       sincronizarManoJ0(estado, contextoCompleto);
       sincronizarManoJ1(estado, contextoCompleto);
       sincronizarMesa(estado, contextoCompleto);
-      if (estado.bazas.length > anterior.bazas.length) {
-        levantarBaza(estado.bazas.length - 1, estado);
-      }
+      // Las cartas NO se recogen al cerrar cada baza; permanecen hasta el final
+      // de la ronda. La ganadora de cada baza se marca con resplandor dorado y
+      // la perdedora se atenúa; una parda se marca con símbolo.
+      marcarBazas(estado);
     }
 
     anterior = {
@@ -679,8 +774,10 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
         const elevacion = visual.hover * 0.055;
         visual.grupo.position.set(visual.posBase.x, visual.posBase.y + elevacion, visual.posBase.z);
         visual.grupo.rotation.set(visual.rotBase.x, visual.rotBase.y, visual.rotBase.z);
-        const escala = 1 + visual.hover * 0.045 + visual.seleccion * 0.025;
+        const centroExtra = visual.centroRival ? 0.35 : 0;
+        const escala = 1 + visual.hover * 0.045 + visual.seleccion * 0.025 + (visual.escalaExtra || 0) + centroExtra;
         visual.grupo.scale.setScalar(escala);
+        aplicarMarca(visual);
       }
     }
     // Micro-respiración del paño reflejada apenas en las cartas de la mano.
@@ -711,10 +808,14 @@ export async function crearVistaCartas({ THREE, escena, calidad = 'alta', reduci
     actualizar,
     establecerJugables,
     obtenerJugables,
+    obtenerCartaDesdeObjeto,
+    obtenerCartasMesa,
     obtenerIndiceDesdeObjeto,
     setHover,
     setSeleccion,
     setCalidad,
+    setRitmo,
+    recolectarMesa,
     dispose,
     get texturasCargadas() {
       return fabrica.tamano();

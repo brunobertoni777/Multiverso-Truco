@@ -1,6 +1,24 @@
-// Escena base "Bodegón" para la vista 3D.
+// Escena base de la vista 3D: renderer, cámara, mesa, piso y recursos.
+// El ambiente de cada rival se construye desde src/ui3d/escenarios3d.js usando
+// el registro declarativo de src/data/escenarios3d.js.
 // Three.js se carga de forma diferida mediante el importmap del index.html.
 // No importa nada de src/engine, src/ai ni de los módulos de economía/efectos.
+
+import { crearEscenarios3d } from './escenarios3d.js';
+import { crearPostproceso, limitarResolucion } from './postproceso.js';
+import {
+  calcularEncuadreCamara,
+  calcularEncuadre as calcularEncuadreCamaraAlias,
+  CAMARA_ALTURA_TABLA,
+  TRANSICION_CAMARA_MS,
+  PRESET_DEFECTO,
+  obtenerCamaraEscenario
+} from './camara.js';
+
+// Reexporta `calcularEncuadre` (compatibilidad 12E) desde camara.js (12G).
+export { calcularEncuadre } from './camara.js';
+export const CAMARA_ALTURA_TABLA_3D = CAMARA_ALTURA_TABLA;
+export const CAMARA_ELEVACION_GRADOS = 30; // ETAPA 12G (antes 56/50-65)
 
 let threePromise = null;
 
@@ -144,75 +162,24 @@ function crearTexturaPano(THREE, registro) {
   return textura;
 }
 
-function crearMaterialLienzo(THREE, registro, color, emisivo = 0x000000) {
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.78,
-    metalness: 0.04,
-    emissive: emisivo,
-    emissiveIntensity: emisivo ? 0.55 : 0
-  });
-  registro.agregar(material);
-  return material;
-}
+// ETAPA 12G: cámara movida a `camara.js`. Pitch ~25-35°, encuadre automático.
 
-function crearCuadro(THREE, registro, { x, y, z, ancho, alto, color }) {
-  const grupo = new THREE.Group();
-  const marcoGeo = new THREE.BoxGeometry(ancho + 0.08, alto + 0.08, 0.045);
-  const marcoMat = crearMaterialLienzo(THREE, registro, 0x8a6508);
-  const marco = new THREE.Mesh(marcoGeo, marcoMat);
-  registro.agregar(marcoGeo);
-  grupo.add(marco);
 
-  const lienzoGeo = new THREE.PlaneGeometry(ancho, alto);
-  const lienzoMat = crearMaterialLienzo(THREE, registro, color);
-  const lienzo = new THREE.Mesh(lienzoGeo, lienzoMat);
-  lienzo.position.z = 0.026;
-  registro.agregar(lienzoGeo);
-  grupo.add(lienzo);
-
-  grupo.position.set(x, y, z);
-  return grupo;
-}
-
-function crearBotella(THREE, registro, { x, z, color, alto = 0.34 }) {
-  const grupo = new THREE.Group();
-  const cuerpoGeo = new THREE.CylinderGeometry(0.045, 0.055, alto, 10);
-  const cuerpoMat = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.28,
-    metalness: 0.1,
-    emissive: color,
-    emissiveIntensity: 0.12,
-    transparent: true,
-    opacity: 0.92
-  });
-  const cuerpo = new THREE.Mesh(cuerpoGeo, cuerpoMat);
-  cuerpo.position.y = alto / 2;
-  registro.agregar(cuerpoGeo);
-  registro.agregar(cuerpoMat);
-  grupo.add(cuerpo);
-
-  const cuelloGeo = new THREE.CylinderGeometry(0.018, 0.026, 0.11, 8);
-  const cuelloMat = new THREE.MeshStandardMaterial({ color: 0x1d120b, roughness: 0.5 });
-  const cuello = new THREE.Mesh(cuelloGeo, cuelloMat);
-  cuello.position.y = alto + 0.045;
-  registro.agregar(cuelloGeo);
-  registro.agregar(cuelloMat);
-  grupo.add(cuello);
-
-  grupo.position.set(x, 1.08, z);
-  return grupo;
-}
-
-export async function crearEscena({ canvas, calidad = 'alta', reducido = false } = {}) {
+export async function crearEscena({
+  canvas,
+  calidad = 'alta',
+  reducido = false,
+  escenarioId = 'bodegon',
+  detalleRival = null,
+  transicionEl = null,
+  camaraPreset = PRESET_DEFECTO
+} = {}) {
   const THREE = await cargarThree();
   const ajustes = obtenerAjustesCalidad(calidad);
   const registro = crearRegistroDisposables();
 
   const escena = new THREE.Scene();
   escena.background = new THREE.Color(0x150d08);
-  if (ajustes.niebla) escena.fog = new THREE.Fog(0x150d08, 3.6, 8.5);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -225,24 +192,13 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
   renderer.toneMappingExposure = 0.98;
   renderer.shadowMap.enabled = ajustes.sombras;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ajustes.maxPixelRatio));
+  renderer.setPixelRatio(limitarResolucion(window.devicePixelRatio || 1, ajustes.maxPixelRatio));
+
+  // --- Postproceso (ETAPA 12D): reuso de render target + quad; no-op sin WebGL ---
+  const postproceso = crearPostproceso({ THREE, renderer, calidad, reducido });
+  let postEfectos = {};
 
   const camara = new THREE.PerspectiveCamera(60, 1, 0.05, 40);
-
-  // --- Luces: dos luces en total, solo el spot proyecta sombras. ---
-  const ambiental = new THREE.HemisphereLight(0xffe0b6, 0x2a160c, 1.12);
-  escena.add(ambiental);
-
-  const calida = new THREE.SpotLight(0xffb066, 24, 10, 0.72, 0.6, 1.5);
-  calida.position.set(-0.85, 2.2, -0.6);
-  calida.target.position.set(0, 0.72, 0);
-  calida.castShadow = ajustes.sombras;
-  calida.shadow.mapSize.set(ajustes.mapaSombras, ajustes.mapaSombras);
-  calida.shadow.bias = -0.0008;
-  calida.shadow.camera.near = 0.9;
-  calida.shadow.camera.far = 6;
-  escena.add(calida);
-  escena.add(calida.target);
 
   // --- Texturas procedurales ---
   const texturaMesa = crearTexturaMadera(THREE, registro, { base: '#4a2c17', veta: '#2b1a10', semilla: 7 });
@@ -250,8 +206,9 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
   const texturaPiso = crearTexturaMadera(THREE, registro, { base: '#2b1a10', veta: '#150c07', semilla: 17 });
   texturaPiso.repeat.set(7, 7);
   const texturaPano = crearTexturaPano(THREE, registro);
+  const mapaPanoOriginal = texturaPano;
 
-  // --- Piso, paredes y barra ---
+  // --- Piso base (cada escenario dibuja su propio suelo encima) ---
   const pisoGeo = new THREE.PlaneGeometry(18, 18);
   const pisoMat = new THREE.MeshStandardMaterial({ map: texturaPiso, roughness: 0.92, metalness: 0.02 });
   const piso = new THREE.Mesh(pisoGeo, pisoMat);
@@ -260,55 +217,6 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
   escena.add(piso);
   registro.agregar(pisoGeo);
   registro.agregar(pisoMat);
-
-  const paredGeo = new THREE.BoxGeometry(9, 3.4, 0.14);
-  const paredMat = new THREE.MeshStandardMaterial({ color: 0x2a1b12, roughness: 0.96 });
-  const pared = new THREE.Mesh(paredGeo, paredMat);
-  pared.position.set(0, 1.7, -2.9);
-  pared.receiveShadow = ajustes.sombras;
-  escena.add(pared);
-  registro.agregar(paredGeo);
-  registro.agregar(paredMat);
-
-  const paredLatGeo = new THREE.BoxGeometry(0.14, 3.4, 7);
-  const paredLatMat = new THREE.MeshStandardMaterial({ color: 0x24160e, roughness: 0.97 });
-  const paredLat = new THREE.Mesh(paredLatGeo, paredLatMat);
-  paredLat.position.set(-3.1, 1.7, -0.5);
-  escena.add(paredLat);
-  registro.agregar(paredLatGeo);
-  registro.agregar(paredLatMat);
-
-  // Barra al fondo, a la izquierda.
-  const barraGrupo = new THREE.Group();
-  const barraFrenteGeo = new THREE.BoxGeometry(2.3, 1.02, 0.56);
-  const barraFrenteMat = new THREE.MeshStandardMaterial({ map: texturaMesa, color: 0x8d5a32, roughness: 0.82 });
-  const barraFrente = new THREE.Mesh(barraFrenteGeo, barraFrenteMat);
-  barraFrente.position.set(0, 0.51, 0);
-  barraFrente.castShadow = ajustes.sombras;
-  barraFrente.receiveShadow = ajustes.sombras;
-  barraGrupo.add(barraFrente);
-  registro.agregar(barraFrenteGeo);
-  registro.agregar(barraFrenteMat);
-
-  const barraTapaGeo = new THREE.BoxGeometry(2.55, 0.08, 0.72);
-  const barraTapaMat = new THREE.MeshStandardMaterial({ color: 0x5a361d, roughness: 0.6, metalness: 0.05 });
-  const barraTapa = new THREE.Mesh(barraTapaGeo, barraTapaMat);
-  barraTapa.position.set(0, 1.06, 0);
-  barraTapa.castShadow = ajustes.sombras;
-  barraGrupo.add(barraTapa);
-  registro.agregar(barraTapaGeo);
-  registro.agregar(barraTapaMat);
-
-  for (let i = 0; i < 5; i++) {
-    barraGrupo.add(crearBotella(THREE, registro, {
-      x: -0.72 + i * 0.36,
-      z: -0.05 + (i % 2) * 0.12,
-      color: [0x2f5233, 0x7a1f2b, 0x8a6508, 0x1e3a5f, 0x3f2a18][i],
-      alto: 0.26 + (i % 3) * 0.05
-    }));
-  }
-  barraGrupo.position.set(-1.55, 0, -2.1);
-  escena.add(barraGrupo);
 
   // --- Mesa de madera con paño verde ---
   const mesaGrupo = new THREE.Group();
@@ -324,10 +232,14 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
   registro.agregar(tablonMat);
 
   const panoGeo = new THREE.BoxGeometry(2.48, 0.022, 1.42);
-  const panoMat = new THREE.MeshStandardMaterial({ map: texturaPano, roughness: 0.95, metalness: 0 });
+  const panoMat = new THREE.MeshStandardMaterial({
+    map: texturaPano, roughness: 0.95, metalness: 0,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 // no z-fighting con cartas
+  });
   const pano = new THREE.Mesh(panoGeo, panoMat);
   pano.position.y = 0.772;
   pano.receiveShadow = ajustes.sombras;
+  pano.renderOrder = 0;
   mesaGrupo.add(pano);
   registro.agregar(panoGeo);
   registro.agregar(panoMat);
@@ -346,90 +258,194 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
   }
   escena.add(mesaGrupo);
 
-  // --- Cuadros en la pared ---
-  escena.add(crearCuadro(THREE, registro, { x: -1.15, y: 1.78, z: -2.81, ancho: 0.52, alto: 0.38, color: 0x1e3a5f }));
-  escena.add(crearCuadro(THREE, registro, { x: -0.42, y: 1.74, z: -2.81, ancho: 0.38, alto: 0.5, color: 0x7a1f2b }));
-  escena.add(crearCuadro(THREE, registro, { x: 0.5, y: 1.8, z: -2.81, ancho: 0.62, alto: 0.34, color: 0x2f5233 }));
-
-  // --- Lámpara colgante ---
-  const lampara = new THREE.Group();
-  const cableGeo = new THREE.CylinderGeometry(0.012, 0.012, 1.2, 6);
-  const cableMat = new THREE.MeshStandardMaterial({ color: 0x120c08, roughness: 0.8 });
-  const cable = new THREE.Mesh(cableGeo, cableMat);
-  cable.position.y = 2.56;
-  lampara.add(cable);
-  registro.agregar(cableGeo);
-  registro.agregar(cableMat);
-
-  const pantallaGeo = new THREE.ConeGeometry(0.26, 0.24, 28, 1, true);
-  const pantallaMat = new THREE.MeshStandardMaterial({
-    color: 0x3a2a16,
-    roughness: 0.55,
-    metalness: 0.25,
-    side: THREE.DoubleSide,
-    emissive: 0xff8a3c,
-    emissiveIntensity: 0.32
+  // --- Ambiente declarativo del escenario (luces, props y partículas) ---
+  const escenarios = crearEscenarios3d({
+    THREE,
+    escena,
+    escenarioId,
+    detalleRival,
+    calidad,
+    reducido,
+    overlay: transicionEl,
+    registro,
+    alCambiar: ({ escenario }) => {
+      if (!escenario || !escenario.pano) return;
+      if (panoMat.color && typeof panoMat.color.setHex === 'function') {
+        panoMat.color.setHex(escenario.pano.color);
+      }
+      // Algunos escenarios usan paño liso; al volver a uno texturado se
+      // restaura la textura original en lugar de dejarla perdida.
+      panoMat.map = escenario.pano.textura === false ? null : mapaPanoOriginal;
+      panoMat.needsUpdate = true;
+    }
   });
-  const pantalla = new THREE.Mesh(pantallaGeo, pantallaMat);
-  pantalla.position.y = 1.88;
-  lampara.add(pantalla);
-  registro.agregar(pantallaGeo);
-  registro.agregar(pantallaMat);
-
-  const bombillaGeo = new THREE.SphereGeometry(0.062, 16, 12);
-  const bombillaMat = new THREE.MeshStandardMaterial({
-    color: 0xffe6b8,
-    emissive: 0xffc36b,
-    emissiveIntensity: 3.2,
-    roughness: 0.35
-  });
-  const bombilla = new THREE.Mesh(bombillaGeo, bombillaMat);
-  bombilla.position.y = 1.8;
-  lampara.add(bombilla);
-  registro.agregar(bombillaGeo);
-  registro.agregar(bombillaMat);
-  lampara.position.set(-1.18, 0, -1.35);
-  escena.add(lampara);
 
   // La silueta fija del rival fue reemplazada por el personaje low-poly de
   // src/ui3d/personajes.js. Se mantiene un ancla de respaldo para el globo.
   const posicionRival = new THREE.Vector3(0, 1.92, -1.62);
 
-  // --- Cámara / responsive ---
+  // --- Cámara / responsive (ETAPA 12G) ---
+  // Vista sentado a la mesa mirando al rival: pitch ~25-35°, encuadre
+  // automático (cabeza+torso rival + mesa + zona de bazas) restando HUD.
   let vertical = false;
-  let baseY = 1.17;
+  let baseX = 0;
+  let baseY = 1.55;
+  let baseZ = 1.8;
   let tiempo = 0;
+  let margenSuperior = 0;
+  let margenInferior = 0;
+  let encuadreActual = null;
+  let escenarioActual = escenarioId || 'bodegon';
+  let camaraPresetActual = camaraPreset || PRESET_DEFECTO;
+  let cajaEncuadre = null;
+  // transición suave 400 ms al cambiar preset / reencuadre
+  let camaraActual = null;      // {baseX,baseY,baseZ,fov,lookAt}
+  let camaraObjetivo = null;
+  let transicionCamara = null;  // {tiempo, dur, desde, hacia}
+  const camaraOverrides = {};   // override en vivo (debug/panel)
 
-  function redimensionar(ancho, alto) {
+  function setMargenes(sup, inf) {
+    const s = Math.max(0, Math.round(sup || 0));
+    const i = Math.max(0, Math.round(inf || 0));
+    if (s === margenSuperior && i === margenInferior) return encuadreActual;
+    margenSuperior = s;
+    margenInferior = i;
+    reencuadrar();
+    return encuadreActual;
+  }
+
+  function reencuadrar() {
+    if (!ultimaMedida.ancho || !ultimaMedida.alto) return;
+    redimensionar(ultimaMedida.ancho, ultimaMedida.alto, { suave: true });
+  }
+
+  const ultimaMedida = { ancho: 0, alto: 0 };
+
+  function calcularObjetivo(w, h) {
+    return calcularEncuadreCamara({
+      ancho: w,
+      alto: h,
+      margenSuperior,
+      margenInferior,
+      preset: camaraPresetActual,
+      escenarioId: escenarioActual,
+      caja: cajaEncuadre,
+      pitch: camaraOverrides.pitch ?? null,
+      altura: camaraOverrides.altura ?? null,
+      distancia: camaraOverrides.distancia ?? null,
+      fov: camaraOverrides.fov ?? null,
+      offsetX: camaraOverrides.offsetX ?? null,
+      offsetY: camaraOverrides.offsetY ?? null,
+      offsetZ: camaraOverrides.offsetZ ?? null,
+      reducido
+    });
+  }
+
+  function snapshotCamara() {
+    return {
+      baseX, baseY, baseZ, fov: camara.fov,
+      lookAt: encuadreActual ? [...encuadreActual.lookAt] : [0, CAMARA_ALTURA_TABLA, 0]
+    };
+  }
+
+  function aplicarCamara(c) {
+    baseX = c.baseX; baseY = c.baseY; baseZ = c.baseZ;
+    camara.fov = c.fov;
+    camara.position.set(baseX, baseY, baseZ);
+    camara.lookAt(c.lookAt[0], c.lookAt[1], c.lookAt[2]);
+    camara.updateProjectionMatrix();
+  }
+
+  function transicionarCamara(objetivo, ms = TRANSICION_CAMARA_MS) {
+    const desde = camaraActual ? { ...camaraActual, lookAt: [...camaraActual.lookAt] } : snapshotCamara();
+    camaraObjetivo = objetivo;
+    if (reducido || ms <= 0) { camaraActual = objetivo; aplicarCamara(objetivo); transicionCamara = null; return; }
+    transicionCamara = { tiempo: 0, dur: ms, desde, hacia: objetivo };
+  }
+
+  function redimensionar(ancho, alto, { suave = false } = {}) {
     const w = Math.max(1, ancho || canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, alto || canvas.clientHeight || window.innerHeight);
+    ultimaMedida.ancho = w;
+    ultimaMedida.alto = h;
     vertical = h > w;
     camara.aspect = w / h;
-    camara.fov = vertical ? 72 : 66;
 
-    if (vertical) {
-      baseY = 1.26;
-      camara.position.set(0, baseY, 1.9);
-      camara.lookAt(0, 0.84, 0);
+    const enc = calcularObjetivo(w, h);
+    encuadreActual = enc;
+    const objetivo = { baseX: enc.baseX, baseY: enc.baseY, baseZ: enc.baseZ, fov: enc.fov, lookAt: [...enc.lookAt] };
+    const estabaVacia = !camaraActual;
+    if (!suave || estabaVacia || reducido) {
+      camaraActual = objetivo; aplicarCamara(objetivo); transicionCamara = null;
     } else {
-      baseY = 1.22;
-      camara.position.set(0, baseY, 1.5);
-      camara.lookAt(0, 1.0, -0.25);
+      transicionarCamara(objetivo, TRANSICION_CAMARA_MS);
     }
-    camara.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    if (postproceso && typeof postproceso.setSize === 'function') postproceso.setSize(w, h);
   }
 
   redimensionar(canvas.clientWidth, canvas.clientHeight);
 
+  const centroMira = new THREE.Vector3(0, CAMARA_ALTURA_TABLA, 0);
+  function actualizarCamara(dt) {
+    if (transicionCamara) {
+      transicionCamara.tiempo += dt * 1000;
+      const p = Math.min(1, transicionCamara.tiempo / transicionCamara.dur);
+      const k = reducido ? 1 : (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+      const a = transicionCamara.desde; const b = transicionCamara.hacia;
+      const mezcla = {
+        baseX: a.baseX + (b.baseX - a.baseX) * k,
+        baseY: a.baseY + (b.baseY - a.baseY) * k,
+        baseZ: a.baseZ + (b.baseZ - a.baseZ) * k,
+        fov: a.fov + (b.fov - a.fov) * k,
+        lookAt: [
+          a.lookAt[0] + (b.lookAt[0] - a.lookAt[0]) * k,
+          a.lookAt[1] + (b.lookAt[1] - a.lookAt[1]) * k,
+          a.lookAt[2] + (b.lookAt[2] - a.lookAt[2]) * k
+        ]
+      };
+      camaraActual = mezcla; aplicarCamara(mezcla);
+      if (p >= 1) { transicionCamara = null; camaraActual = b; aplicarCamara(b); }
+    } else if (camaraObjetivo && !camaraActual) {
+      camaraActual = camaraObjetivo; aplicarCamara(camaraObjetivo);
+    }
+  }
+
   function actualizar(dt) {
     tiempo += dt;
-    if (!reducido) {
-      const respiracion = Math.sin(tiempo * 0.95) * 0.0045;
-      camara.position.y = baseY + respiracion;
-    } else {
-      camara.position.y = baseY;
-    }
+    actualizarCamara(dt);
+    const respiracion = reducido ? 0 : Math.sin(tiempo * 0.95) * 0.0035; // balanceo mínimo
+    const desplazamiento = escenarios ? escenarios.obtenerOffsetCamara() : { x: 0, y: 0, z: 0 };
+    const c = camaraActual || { baseX, baseY, baseZ, lookAt: [0, CAMARA_ALTURA_TABLA, 0] };
+    camara.position.set(c.baseX + desplazamiento.x, c.baseY + respiracion + desplazamiento.y, c.baseZ + desplazamiento.z);
+    const mira = encuadreActual ? encuadreActual.lookAt : [0, CAMARA_ALTURA_TABLA, 0];
+    centroMira.set(mira[0], mira[1], mira[2]);
+    camara.lookAt(centroMira);
+    if (escenarios) escenarios.actualizar(dt);
+  }
+
+  // ETAPA 12G APIs
+  function setCamaraPreset(preset) {
+    camaraPresetActual = (typeof preset === 'string' && preset) ? preset : PRESET_DEFECTO;
+    reencuadrar();
+    return camaraPresetActual;
+  }
+  function setCajaEncuadre(caja) { cajaEncuadre = caja || null; reencuadrar(); return cajaEncuadre; }
+  function setCamaraOverrides(ov = {}) { Object.assign(camaraOverrides, ov); reencuadrar(); return { ...camaraOverrides }; }
+  function limpiarCamaraOverrides() { for (const k of Object.keys(camaraOverrides)) delete camaraOverrides[k]; reencuadrar(); }
+  function getCamaraEstado() {
+    return {
+      pitch: encuadreActual ? encuadreActual.pitch : 30,
+      altura: camaraActual ? camaraActual.baseY : baseY,
+      distancia: encuadreActual ? encuadreActual.distancia : 1.95,
+      fov: camara.fov,
+      offsetX: camaraOverrides.offsetX ?? 0,
+      offsetY: camaraOverrides.offsetY ?? 0,
+      offsetZ: camaraOverrides.offsetZ ?? 0,
+      preset: camaraPresetActual,
+      escenarioId: escenarioActual,
+      transicionMs: TRANSICION_CAMARA_MS
+    };
   }
 
   function proyectarAPantalla(vector, ancho, alto) {
@@ -443,26 +459,41 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
 
   function setCalidad(nuevaCalidad) {
     const nuevos = obtenerAjustesCalidad(nuevaCalidad);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, nuevos.maxPixelRatio));
+    renderer.setPixelRatio(limitarResolucion(window.devicePixelRatio || 1, nuevos.maxPixelRatio));
     renderer.shadowMap.enabled = nuevos.sombras;
-    calida.castShadow = nuevos.sombras;
-    if (calida.shadow.mapSize.x !== nuevos.mapaSombras) {
-      calida.shadow.mapSize.set(nuevos.mapaSombras, nuevos.mapaSombras);
-      if (calida.shadow.map) {
-        calida.shadow.map.dispose();
-        calida.shadow.map = null;
-      }
-    }
     renderer.shadowMap.needsUpdate = true;
+    if (escenarios) escenarios.setCalidad(nuevos.id);
+    if (postproceso) { postproceso.setCalidad(nuevos.id); postproceso.setReducido(reducido); }
     redimensionar(canvas.clientWidth, canvas.clientHeight);
     return nuevos;
   }
 
-  function render() {
-    renderer.render(escena, camara);
+  function setEscenario(id, opciones = {}) {
+    escenarioActual = id || escenarioActual;
+    const res = escenarios ? escenarios.cambiarEscenario(id, opciones) : null;
+    reencuadrar(); // cambiar de escenario reencuadra solo, sin saltos bruscos
+    return res;
   }
 
+  function setEstadoJugador(estado) {
+    if (escenarios) escenarios.setEstadoJugador(estado);
+  }
+
+  let renderPausado = false;
+  function render() {
+    if (renderPausado) return;
+    if (postproceso && typeof postproceso.render === 'function') {
+      postproceso.render(escena, camara, postEfectos);
+      if (postproceso.actualizar) postproceso.actualizar(0.016);
+    } else {
+      renderer.render(escena, camara);
+    }
+  }
+  function setRenderPausa(v) { renderPausado = Boolean(v); return renderPausado; }
+
   function disponer() {
+    if (postproceso) postproceso.dispose();
+    if (escenarios) escenarios.dispose();
     escena.traverse((objeto) => {
       if (objeto.geometry) registro.agregar(objeto.geometry);
       if (objeto.material) {
@@ -476,7 +507,6 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
         }
       }
     });
-    if (calida.shadow && calida.shadow.map) calida.shadow.map.dispose();
     try {
       renderer.forceContextLoss();
     } catch (_) {
@@ -492,13 +522,29 @@ export async function crearEscena({ canvas, calidad = 'alta', reducido = false }
     camara,
     renderer,
     ajustes,
+    escenarios,
     vertical: () => vertical,
     redimensionar,
     actualizar,
     render,
     proyectarAPantalla,
+    setMargenes,
+    obtenerEncuadre: () => encuadreActual,
     obtenerPosicionRival: () => posicionRival,
     setCalidad,
+    setEscenario,
+    setEstadoJugador,
+    setRenderPausa,
+    setCamaraPreset,
+    setCajaEncuadre,
+    setCamaraOverrides,
+    limpiarCamaraOverrides,
+    obtenerCamaraEstado: getCamaraEstado,
+    get camaraPreset() { return camaraPresetActual; },
+    setPostEfectos(ef) { postEfectos = ef || {}; return postEfectos; },
+    setPostCalidad(c) { if (postproceso) postproceso.setCalidad(c); return c; },
+    setAclaradoPost(v) { if (postproceso) postproceso.setAclarado(v); return v; },
+    get postproceso() { return postproceso; },
     dispose: disponer
   };
 }

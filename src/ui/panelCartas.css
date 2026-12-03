@@ -1,0 +1,169 @@
+/* ETAPA 12H — panel aparte "Cartas jugadas". Sólo cartas. Contraste AA. */
+
+.panel-cartas {
+  --pc-card-w: 64px;
+  --pc-card-h: 96px;
+  --pc-gap: 6px;
+  --pc-gold: #ffd56a;
+  --pc-neutral: #9fb3c8;
+  --pc-bg: rgba(21, 13, 8, 0.72);
+  --pc-line: rgba(201, 162, 75, 0.55);
+  --pc-text: #f2e6c9;
+
+  position: fixed;
+  left: 0.6rem;
+  top: 5.4rem;
+  z-index: 6;
+  width: 220px;
+  max-width: 92vw;
+  max-height: calc(100vh - 7rem);
+  overflow-y: auto;
+  padding: 0.5rem;
+  background: var(--pc-bg);
+  border: 1px solid var(--pc-line); /* marco recto fino */
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--pc-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  pointer-events: auto;
+}
+.panel-cartas-oculta { display: none; }
+
+/* Sin texto en pantalla. */
+.panel-cartas .panel-cartas-grid { display: grid; grid-template-columns: repeat(3, var(--pc-card-w)); grid-template-rows: var(--pc-card-h) var(--pc-card-h); gap: var(--pc-gap); justify-content: center; }
+.panel-carta-slot { width: var(--pc-card-w); height: var(--pc-card-h); min-width: 0; }
+.panel-carta {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(201,162,75,0.35);
+  border-radius: 6px;
+  background: #f6ecd4;
+  position: relative;
+  transform-origin: center;
+  transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+  outline: none;
+}
+.panel-carta:focus-visible { outline: 2px solid var(--pc-gold); outline-offset: 2px; }
+.panel-carta-img, .panel-carta-img svg { width: 100%; height: 100%; display: block; }
+.panel-carta-img svg { border-radius: 5px; }
+/* Cartas pixel-art con mismas texturas; NearestFilter equivalente + image-rendering pixelated. */
+.panel-carta-img, .mini-carta-img, .panel-carta-img svg, .mini-carta-img svg {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Casillero vacío: contorno punteado tenue + dorso baja opacidad. */
+.panel-carta-vacia {
+  background: transparent;
+  border: 1px dashed rgba(201,162,75,0.45);
+}
+.panel-carta-vacia .panel-carta-img { opacity: 0.28; filter: saturate(0.4); }
+.panel-carta-empty-dorso { display: none; }
+
+/* Baza en curso: contorno que late suavemente. */
+.estado-jugando { border-color: var(--pc-gold); animation: pc-late 1.2s ease-in-out infinite; }
+@keyframes pc-late { 0%,100% { box-shadow: 0 0 0 0 rgba(255,213,106,0); } 50% { box-shadow: 0 0 8px 1px rgba(255,213,106,0.55); } }
+
+/* Ganadora de la baza: color pleno + resplandor dorado; tamaño 100%. */
+.ganadora, .estado-ganada {
+  border-color: var(--pc-gold);
+  box-shadow: 0 0 10px 1px rgba(255,213,106,0.65);
+  transform: scale(1.0);
+  filter: none;
+}
+/* Perdedora: escala de grises + levemente más chica; tamaño 90%. */
+.perdedora, .estado-perdida {
+  filter: grayscale(1) saturate(0.2);
+  transform: scale(0.90);
+  box-shadow: none;
+}
+/* Parda: color pleno + borde neutro, sin resplandor dorado. */
+.parda, .estado-parda {
+  border-color: var(--pc-neutral);
+  box-shadow: 0 0 0 1px var(--pc-neutral);
+  transform: scale(1.0);
+  filter: none;
+}
+
+/* Carta que acaba de jugarse: aparición + destello 400 ms. */
+.panel-carta-nueva { animation: pc-nueva 0.4s ease-out; }
+@keyframes pc-nueva {
+  0% { transform: scale(0.6); box-shadow: 0 0 0 0 rgba(255,213,106,0); opacity: 0; }
+  60% { box-shadow: 0 0 12px 3px rgba(255,213,106,0.9); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Ampliar 3x sin cubrir botones de acción. */
+.panel-carta-ampliada {
+  transform: scale(3);
+  z-index: 50;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+  filter: none;
+}
+.panel-carta-ampliada.perdedora { transform: scale(2.7); }
+
+/* Rondas anteriores arriba de la grilla actual: miniaturas apiladas. */
+.panel-cartas-rondas {
+  display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 0.45rem; min-height: 0;
+}
+.panel-cartas-ronda-mini {
+  width: 30px; height: 38px; padding: 2px; border-radius: 5px;
+  background: rgba(0,0,0,0.35); border: 2px solid var(--pc-neutral); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.panel-cartas-ronda-mini .mini-carta-slot { width: 12px; height: 16px; margin: 1px; }
+.panel-cartas-ronda-mini .mini-carta-img svg { width: 100%; height: 100%; }
+.panel-cartas-ronda-mini.mini-ganada { border-color: var(--pc-gold); }            /* ganó jugador */
+.panel-cartas-ronda-mini.mini-perdida { border-color: var(--pc-neutral); }         /* ganó rival */
+.panel-cartas-ronda-mini.mini-neutra { border-color: rgba(159,179,200,0.5); }
+
+/* Panel flotante al pasar/tocar una ronda. */
+.panel-cartas-flotante {
+  position: absolute; left: calc(100% + 8px); top: 0; z-index: 60;
+  width: 210px; padding: 0.5rem; border-radius: 10px;
+  background: rgba(21,13,8,0.96); border: 1px solid var(--pc-line);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+}
+.panel-cartas-flotante.hidden { display: none; }
+.panel-cartas-grid-flotante { --pc-gap: 4px; }
+
+/* Botón ocultar/mostrar + lengüeta celular. */
+.panel-cartas-tab {
+  position: fixed; left: 0; bottom: 1rem; z-index: 7;
+  width: 34px; height: 44px; border-radius: 0 8px 8px 0;
+  background: var(--pc-bg); color: var(--pc-gold); border: 1px solid var(--pc-line); border-left: 0;
+  cursor: pointer; display: none;
+}
+.panel-cartas-tab-flash { animation: pc-tab-flash 0.4s ease-in-out; }
+@keyframes pc-tab-flash { 0%,100% { background: var(--pc-bg); } 50% { background: rgba(255,213,106,0.35); } }
+
+/* Tema claro/oscuro del HUD: contraste AA. */
+@media (prefers-color-scheme: light) {
+  .panel-cartas { --pc-bg: rgba(246,236,212,0.86); --pc-text: #2b1a10; --pc-line: rgba(43,26,16,0.4); }
+}
+
+/* Celular 360px: lengüeta; hoja inferior; no tapa botones. */
+@media (max-width: 640px) {
+  .panel-cartas { display: none; }
+  .panel-cartas.panel-cartas-movil-abierto {
+    display: block; left: 0; right: 0; bottom: 0; top: auto; width: 100%; max-width: 100%;
+    max-height: 72vh; border-radius: 14px 14px 0 0; border-left: 0; border-right: 0; border-bottom: 0;
+  }
+  .panel-cartas.panel-cartas-movil-abierto { --pc-card-w: 44px; --pc-card-h: 66px; }  .panel-cartas-tab { display: block; }
+  .panel-cartas-flotante { left: 0; right: 0; width: 100%; top: auto; bottom: 100%; }
+}
+
+/* No tapar botones de acción. */
+.panel-carta-ampliada { z-index: 50; }
+
+/* prefers-reduced-motion: sin animaciones, sólo cambios de color. */
+@media (prefers-reduced-motion: reduce) {
+  .panel-cartas *, .panel-cartas-tab { animation: none !important; transition: none !important; }
+  .estado-jugando { box-shadow: 0 0 0 1px var(--pc-gold); }
+  .panel-carta-nueva { opacity: 1; }
+}
+.panel-cartas-reducido * { animation: none !important; transition: none !important; }
+
+/* Compatibilidad con log 12E si se monta dentro. */
+.panel-cartas-log { position: static; width: auto; max-height: none; border: 0; background: transparent; backdrop-filter: none; }

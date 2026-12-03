@@ -201,6 +201,19 @@ body {
     linear-gradient(180deg, rgba(0, 0, 0, 0.5) 0%, transparent 26%, transparent 68%, rgba(0, 0, 0, 0.6) 100%);
 }
 
+/* Fundido de 600 ms al cambiar de escenario (coordinado desde escenarios3d.js).
+   Queda debajo de la UI para que cartas y botones sigan legibles durante el
+   cambio; sólo se funde el fondo 3D. */
+.mesa3d-transicion {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #0b0806;
+  opacity: 0;
+  transition: opacity 120ms linear;
+}
+
 .mesa3d-ui {
   position: absolute;
   inset: 0;
@@ -346,3 +359,159 @@ body {
     transition: none !important;
   }
 }
+
+/* === ETAPA 12E: c�mara/encuadre, cartas persistentes, historial y legibilidad === */
+
+/* Barra de estado separada, arriba de los botones, 16px+, una sola l�nea. */
+.mesa3d-estado {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--crema);
+  background: rgba(21, 13, 8, 0.72);
+  border: 1px solid rgba(201, 162, 75, 0.5);
+  border-radius: 8px;
+  padding: 4px 12px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 2px 0;
+  pointer-events: none;
+}
+.mesa3d-estado-fin { font-size: 16px; }
+
+.mesa3d-ritmo { display: inline-flex; align-items: center; }
+
+/* --- Globo de di�logo legible --- */
+.mesa3d-globo.mesa3d-globo-texto {
+  max-width: 280px;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.35;
+  color: #2b1a10;                 /* oscuro sobre crema */
+  background: var(--crema);
+  border: 2px solid #c9a24b;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 0 #7a1f2b, 0 8px 18px rgba(0,0,0,0.45);
+  text-shadow: none;              /* sin sombras que ensucien las letras */
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  pointer-events: auto;           /* se puede cerrar toc�ndolo */
+  cursor: pointer;
+  /* mantiene `translate(-50%,-100%)` y agrega cola apuntando a la cabeza */
+}
+.mesa3d-globo.mesa3d-globo-texto::after {
+  content: "";
+  position: absolute;
+  left: 50%; top: 100%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top-color: var(--crema);
+  filter: drop-shadow(0 1px 0 #c9a24b);
+}
+.mesa3d-globo-texto.font-filete { text-shadow: none; }
+.mesa3d-globo-texto.globo-grito {
+  font-family: 'Pacifico', 'Inter', cursive;   /* filete s�lo para gritos cortos */
+  font-size: 22px;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+@media (max-width: 640px) {
+  .mesa3d-globo.mesa3d-globo-texto { font-size: 15px; max-width: min(280px, 80vw); }
+  .mesa3d-globo-texto.globo-grito { font-size: 19px; }
+}
+
+/* Accesibilidad: "Texto grande" sube un 25% los tama�os. */
+.texto-grande { font-size: 125%; }
+.texto-grande .mesa3d-estado { font-size: 18px; }
+.texto-grande .mesa3d-globo.mesa3d-globo-texto { font-size: 18px; }
+.texto-grande .mesa3d-globo-texto.globo-grito { font-size: 24px; }
+.texto-grande .log-tab, .texto-grande .btn-madera { font-size: 1rem; }
+.texto-grande .mini-carta { width: 34px; height: 48px; }
+
+/* --- Log con pesta�as --- */
+.log-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.log-tab {
+  flex: 1; font-size: 13px; font-weight: 600; padding: 4px 6px;
+  background: rgba(43,26,16,0.6); color: var(--crema);
+  border: 1px solid rgba(201,162,75,0.4); border-radius: 8px; cursor: pointer;
+}
+.log-tab.activa { background: var(--laton); color: #2b1a10; }
+.log-panel { max-height: 52vh; overflow-y: auto; }
+.log-chat { list-style: none; padding-left: 0; }
+.log-chat li { padding: 2px 0; border-bottom: 1px solid rgba(242,230,201,0.12); }
+
+/* --- Historial de cartas jugadas --- */
+.historial-cartas { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; }
+.hist-ronda { border: 1px solid rgba(201,162,75,0.35); border-radius: 8px; padding: 6px 8px; background: rgba(43,26,16,0.5); }
+.hist-ronda-header { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.hist-ronda-ganador { color: var(--laton); }
+.hist-iniciales { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; margin-bottom: 4px; }
+.hist-bazas { display: flex; flex-direction: column; gap: 3px; }
+.baza-fila { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.baza-n { color: var(--laton); min-width: 46px; }
+.baza-cartas { display: inline-flex; align-items: center; gap: 4px; }
+.baza-vs { color: rgba(242,230,201,0.5); font-size: 10px; }
+.baza-ganador { color: #ffd56a; margin-left: auto; }
+.baza-parda { color: #d8d8d8; margin-left: auto; }
+.baza-j0 .baza-ganador { color: #ffd56a; }
+.baza-j1 .baza-ganador { color: #ffd56a; }
+.hist-cantados { list-style: none; padding-left: 0; margin: 4px 0 0; font-size: 11px; color: rgba(242,230,201,0.85); }
+.hist-vacio { color: rgba(242,230,201,0.6); font-style: italic; }
+
+/* Mini-cartas SVG a escala chica; hover/toque las ampl�a sin tapar. */
+.mini-carta {
+  display: inline-block; width: 28px; height: 40px; vertical-align: middle;
+  background: var(--crema); border-radius: 4px; overflow: visible; position: relative;
+}
+.mini-carta svg { width: 100%; height: 100%; display: block; }
+.mini-carta-vacia { background: rgba(242,230,201,0.12); color: rgba(242,230,201,0.5); text-align: center; line-height: 40px; }
+.mini-carta-oculta { background: #7a1f2b; color: var(--laton); text-align: center; line-height: 40px; }
+.mini-carta-ampliable { display: block; width: 100%; height: 100%; transition: transform 120ms ease; transform-origin: center; }
+.mini-carta:hover, .mini-carta:focus { z-index: 20; }
+.mini-carta:hover .mini-carta-ampliable, .mini-carta:focus .mini-carta-ampliable { transform: scale(2.1); }
+
+/* sr-only fallback */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+.mesa3d-ayuda { color: var(--crema) !important; font-size: 12px; text-shadow: none; }
+.mesa3d-root #ind-baza { font-size: 13px; color: var(--crema); }
+.mesa3d-root .mesa3d-pie { color: var(--crema); }
+
+/* ETAPA 12G: panel de depuracion de camara */
+.camara-debug { position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 30; width: min(22rem,92vw); background: rgba(21,13,8,0.92); color: var(--crema); border: 2px solid var(--laton); border-radius: 12px; padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 12px; pointer-events: auto; }
+.camara-debug label { display: flex; align-items: center; gap: 0.4rem; }
+.camara-debug input[type=range] { flex: 1; }
+.camara-debug-titulo { color: var(--laton); font-weight: 700; }
+.cam-valores { font-size: 11px; color: rgba(242,230,201,0.85); word-break: break-all; }
+
+/* ETAPA 12J: mano del jugador HUD HTML 2D, sobre acciones */
+.mesa3d-pie { position: relative; }
+#mano-hud { display:flex; justify-content:center; width:100%; padding:0.25rem 0; margin-bottom:0.25rem; pointer-events:auto; }
+.mano-hud { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; justify-content:center; width:min(420px,92vw); max-width:100%; }
+.mano-hud-slot { display:flex; justify-content:center; align-items:flex-end; height:calc(180px + 14px + 8px); }
+.mano-hud-vacio { visibility:hidden; }
+.mano-carta { width:120px; height:180px; padding:0; border:0; background:transparent; cursor:pointer; border-radius:9px; transition:transform 120ms ease, filter 120ms ease; outline:none; }
+.mano-carta .mano-carta-img, .mano-carta .mano-carta-img svg { width:100%; height:100%; display:block; }
+.mano-carta-img svg { image-rendering:pixelated; image-rendering:crisp-edges; }
+.mano-retro .mano-carta-img, .mano-retro .mano-carta-img svg { image-rendering:pixelated; }
+.mano-toon .mano-carta-img svg { image-rendering:auto; }
+.mano-carta.jugable:hover, .mano-carta.jugable:focus, .mano-carta.jugable:focus-visible { transform:translateY(-14px) scale(1.08); z-index:10; filter:brightness(1.05); }
+.mano-carta.jugable:focus-visible { outline:3px solid #ffd56a; outline-offset:3px; }
+.mano-carta.no-jugable { filter:grayscale(0.35) brightness(0.92); cursor:default; }
+@media (max-width:640px){ .mano-hud { width:min(320px,96vw); gap:6px; } .mano-carta { width:84px; height:126px; } .mano-hud-slot { height:calc(126px + 14px + 6px); } .mano-carta.jugable:hover,.mano-carta.jugable:focus { transform:translateY(-14px) scale(1.08); } }
+@media (prefers-reduced-motion: reduce){ .mano-carta { transition:none !important; } .mano-carta.jugable:hover,.mano-carta.jugable:focus { transform:scale(1.08); } }
+
+/* ETAPA 12J: ampliar carta mesa 3x, no tapa botones */
+.carta-ampliada { position:absolute; right:0.6rem; top:5.4rem; z-index:8; width:120px; height:180px; pointer-events:none; }
+.carta-ampliada-img { width:120px; height:180px; transform:scale(3); transform-origin:top right; filter:drop-shadow(0 8px 16px rgba(0,0,0,0.5)); }
+.carta-ampliada-img svg { width:100%; height:100%; display:block; }
+@media (max-width:640px){ .carta-ampliada { width:84px; height:126px; } .carta-ampliada-img { width:84px; height:126px; } }

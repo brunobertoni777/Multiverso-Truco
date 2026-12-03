@@ -14,6 +14,9 @@ export function crearControles3d({
   alJugar,
   alHover,
   alCambiarSeleccion,
+  alCartaMesa = null,
+  obtenerCartasMesa = null,
+  obtenerCartaMesa = null,
   reducido = false
 } = {}) {
   const raycaster = new THREE.Raycaster();
@@ -103,12 +106,24 @@ export function crearControles3d({
   }
 
   function onPointerMove(evento) {
-    if (!activo || evento.pointerType === 'touch') return;
-    actualizarHover(indiceDesdeEvento(evento));
+    if (!activo) return;
+    actualizarHover(evento.pointerType === 'touch' ? indiceHover : indiceDesdeEvento(evento));
+    // ETAPA 12J: ampliar carta de la mesa en HUD.
+    if (alCartaMesa && domElement) {
+      const rect = domElement.getBoundingClientRect();
+      puntero.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1;
+      puntero.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(puntero, camara);
+      const objetivos = obtenerCartasMesa ? obtenerCartasMesa() : [];
+      const inter = objetivos.length ? raycaster.intersectObjects(objetivos, true) : [];
+      const cartaInfo = inter.length && obtenerCartaMesa ? obtenerCartaMesa(inter[0].object) : null;
+      alCartaMesa(cartaInfo ? cartaInfo.carta : null, evento.pointerType === 'touch' ? 'touch' : 'mouse');
+    }
   }
 
   function onPointerLeave() {
     actualizarHover(-1);
+    if (alCartaMesa) alCartaMesa(null);
   }
 
   function onPointerDown(evento) {
