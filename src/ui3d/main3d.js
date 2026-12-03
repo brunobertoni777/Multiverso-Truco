@@ -22,6 +22,8 @@ import { crearHistorialCartas } from './historialCartas3d.js';
 import { crearPanelCartas } from '../ui/panelCartas.js';
 import { montarManoHud } from '../ui/manoHud.js';
 import { crearColaMensajes, esGritoCorto } from './mensajes3d.js';
+import { crearGloboRival } from '../ui/globoRival.js';
+import { crearCartelResultado } from '../ui/cartelResultado.js';
 import { renderRepasoRondaDesdeHistorial } from '../ui/repasoModal.js';
 import {
   RITMOS_JUEGO,
@@ -172,6 +174,11 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   let logPestana = 'charla';
   let finRondaTimer = null;
   let recogiendoMesa = false;
+  // ETAPA 12K: el marcador visible se actualiza recién al cerrar el cartel.
+  let puntosHUD = [estado.puntos[0], estado.puntos[1]];
+  let puntosLatidoTimer = null;
+  let reaccionFinPendiente = false;
+  let continuarSolicitado = false;
   let activo = true;
   let fallado = false;
   // ETAPA 12G: preset de cámara en memoria + debug.
@@ -185,6 +192,8 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   let efectos = null;
   let panelCartas = null;
   let manoHud = null;
+  let globoRival = null;
+  let cartelResultado = null;
   let quitarAclarado = null;
   let raf = null;
   let observadorResize = null;
@@ -270,7 +279,6 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
         <div id="resumen-accesible" class="sr-only" aria-live="polite"></div>
       </div>
 
-      <div id="globo-ia" class="mesa3d-globo mesa3d-globo-texto hidden" role="status" aria-live="polite" title="Tocar para cerrar"></div>
       <div id="carga3d" class="mesa3d-carga">Preparando la mesa…</div>
       <!-- ETAPA 12J: ampliar carta de la mesa en HUD 3x, no tapa botones -->
       <div id="carta-ampliada" class="carta-ampliada hidden" aria-live="polite" aria-hidden="true"></div>
@@ -291,8 +299,6 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   // ETAPA 12H: panel aparte "Cartas jugadas". Reemplaza pestaña "Cartas" 12E.
   panelCartas = crearPanelCartas({ contenedor: root, nombreRival: rival.nombre, prefijo: 'panel-cartas' });
   const canvas = container.querySelector('#lienzo3d');
-  const globoEl = container.querySelector('#globo-ia');
-  if (globoEl) globoEl.addEventListener('click', () => colaMensajes.cerrar());
   const avatarEl = container.querySelector('#avatar-ia');
   const cargaEl = container.querySelector('#carga3d');
   const botonesEl = container.querySelector('#botones-contextuales');
@@ -314,6 +320,38 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   });
   const chamuyoEl = container.querySelector('#panel-chamuyo');
   const saldoEl = container.querySelector('#saldo-monedas');
+
+  // ETAPA 12K: globo anclado a la cabeza del rival. Se recalcula cada cuadro
+  // con la proyección de la escena, sin tocar el motor ni la IA.
+  globoRival = crearGloboRival({
+    root,
+    nombre: rival.nombre,
+    estilo: estiloCarta,
+    posicion: config.posicionTexto === 'abajo' ? 'abajo' : 'lado',
+    reducido,
+    onCerrar: () => colaMensajes.cerrar(),
+    obtenerAncla: () => {
+      if (!escena) return null;
+      const ancho = root.clientWidth || 1;
+      const alto = root.clientHeight || 1;
+      try {
+        if (personaje && typeof personaje.proyectarCabeza === 'function') {
+          return personaje.proyectarCabeza(escena.camara, ancho, alto);
+        }
+        return escena.proyectarAPantalla(escena.obtenerPosicionRival(), ancho, alto);
+      } catch (_) {
+        return null;
+      }
+    },
+    obtenerObstaculos: recolectarObstaculos,
+    obtenerZonaInferior: () => {
+      const rectRoot = root.getBoundingClientRect();
+      const pie = root.querySelector('.mesa3d-pie');
+      if (!pie) return 0;
+      const rect = pie.getBoundingClientRect();
+      return Math.max(0, rectRoot.bottom - rect.top);
+    }
+  });
 
   function actualizarSaldo() {
     if (saldoEl) saldoEl.textContent = `🪙 ${eco.saldo}`;
@@ -345,17 +383,13 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   const colaMensajes = crearColaMensajes({
     ritmo,
     mostrar(mensaje) {
-      if (!globoEl) return;
-      globoEl.textContent = mensaje.texto;
-      globoEl.classList.toggle('globo-grito', Boolean(mensaje.grito) || esGritoCorto(mensaje.texto));
-      globoEl.classList.toggle('font-filete', Boolean(mensaje.grito) || esGritoCorto(mensaje.texto));
-      globoEl.classList.remove('hidden');
-      globoEl.style.opacity = '1';
+      globoRival.mostrar({
+        texto: mensaje.texto,
+        grito: Boolean(mensaje.grito) || esGritoCorto(mensaje.texto)
+      });
     },
     ocultar() {
-      if (!globoEl) return;
-      globoEl.classList.add('hidden');
-      globoEl.style.opacity = '0';
+      globoRival.ocultar();
     },
     onMensaje(mensaje) {
       registrarChat(`${rival.nombre}: ${mensaje.texto}`);
@@ -374,40 +408,142 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     if (tell) emit('cachar_mentira', { rivalId: rival.id, evento, escenario: escenarioId });
   }
 
-  function actualizarGloboAnclado() {
-    if (!escena || !globoEl || globoEl.classList.contains('hidden')) return;
-    const ancho = root.clientWidth;
-    const alto = root.clientHeight;
-    const punto = personaje
-      ? personaje.proyectarCabeza(escena.camara, ancho, alto)
-      : escena.proyectarAPantalla(escena.obtenerPosicionRival(), ancho, alto);
-    // No tapar cartas ni la cara del rival; si no entra, ubicarlo al costado.
-    const margen = 12;
-    const enc = escena.obtenerEncuadre ? escena.obtenerEncuadre() : null;
-    const margenSup = enc ? enc.margenSuperior : 0;
-    const margenInf = enc ? enc.margenInferior : 0;
-    const rectGlobo = globoEl.getBoundingClientRect();
-    const anchoGlobo = rectGlobo.width || 280;
-    const altoGlobo = rectGlobo.height || 60;
-    const zonaSeguraArriba = margenSup + margen + altoGlobo;
-    const zonaSeguraAbajo = alto - margenInf - margen;
-    let x = punto.x;
-    let y = punto.y;
-    // El globo se dibuja arriba del ancla; lo clampeamos a la zona segura.
-    const xMin = margen + anchoGlobo / 2;
-    const xMax = ancho - margen - anchoGlobo / 2;
-    x = Math.min(xMax, Math.max(xMin, x));
-    const yMin = zonaSeguraArriba;
-    const yMax = Math.max(yMin + 1, zonaSeguraAbajo);
-    y = Math.min(yMax, Math.max(yMin, y));
-    // Si el ancla está ocupando el centro (taparía cara/cartas), lo movemos al costado.
-    const centroX = ancho / 2;
-    if (Math.abs(x - centroX) < anchoGlobo / 2 + 40) {
-      x = x >= centroX ? Math.min(xMax, centroX + anchoGlobo / 2 + 48) : Math.max(xMin, centroX - anchoGlobo / 2 - 48);
+  // ETAPA 12K: cartel central de resultados. La cola de carteles es independiente
+  // de la cola de mensajes: primero se cierra el resultado y recién después se
+  // reanuda la charla del rival (nunca globo y cartel a la vez).
+  cartelResultado = crearCartelResultado({
+    root,
+    nombreRival: rival.nombre,
+    ritmo,
+    estilo: estiloCarta,
+    reducido,
+    avisarBaza: Boolean(config.avisarBaza),
+    obtenerDestinoPuntos: (item) => container.querySelector(
+      item && item.ganador === 0 ? '#pts-j0' : '#pts-j1'
+    ),
+    onMostrar: () => {
+      globoRival?.setPensando(false);
+      globoRival?.ocultarInmediato();
+      mostrarCartaAmpliada(null);
+      colaMensajes.pausar();
+    },
+    onCerrar: (item) => aplicarPuntosCartel(item),
+    onTodosCerrados: () => {
+      if (reaccionFinPendiente) {
+        reaccionFinPendiente = false;
+        reaccionarFin();
+      }
+      colaMensajes.reanudar();
+      if (continuarSolicitado && estado.fase === FASES.FIN_RONDA) {
+        continuarSolicitado = false;
+        continuarFinRonda();
+      } else if (estado.fase === FASES.FIN_RONDA && !recogiendoMesa) {
+        programarFinRonda();
+      } else {
+        programarTurnoIA();
+      }
     }
-    globoEl.style.left = `${x}px`;
-    globoEl.style.top = `${y}px`;
-    globoEl.style.opacity = punto.visible ? '1' : '0';
+  });
+  cartelResultado.conectar();
+
+  function recolectarObstaculos() {
+    if (!root) return [];
+    const rectRoot = root.getBoundingClientRect();
+    const rects = [];
+    const agregar = (el) => {
+      if (!el || el.classList.contains('hidden')) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      rects.push({
+        x: r.left - rectRoot.left,
+        y: r.top - rectRoot.top,
+        ancho: r.width,
+        alto: r.height
+      });
+    };
+    [
+      '.mesa3d-header',
+      '.tablita-fosforos',
+      '.mesa3d-pie',
+      '.mesa3d-log',
+      '#panel-cartas',
+      '#mano-hud',
+      '#botones-contextuales',
+      '#panel-chamuyo',
+      '#carta-ampliada'
+    ].forEach((sel) => agregar(root.querySelector(sel)));
+
+    // Las cartas de la mesa también son obstáculo: se proyectan cada cuadro.
+    if (vista && escena && escena.THREE) {
+      const THREE = escena.THREE;
+      const ancho = root.clientWidth || 1;
+      const alto = root.clientHeight || 1;
+      const v = new THREE.Vector3();
+      for (const grupo of vista.obtenerCartasMesa()) {
+        try {
+          grupo.getWorldPosition(v);
+          const p = escena.proyectarAPantalla(v, ancho, alto);
+          if (p && p.visible !== false) {
+            rects.push({ x: p.x - 36, y: p.y - 52, ancho: 72, alto: 104 });
+          }
+        } catch (_) {}
+      }
+    }
+    return rects;
+  }
+
+  function latirMarcador() {
+    const tabla = container.querySelector('.tablita-fosforos');
+    if (!tabla) return;
+    tabla.classList.remove('puntos-latido');
+    void tabla.offsetWidth;
+    tabla.classList.add('puntos-latido');
+    if (puntosLatidoTimer) clearTimeout(puntosLatidoTimer);
+    puntosLatidoTimer = setTimeout(() => {
+      tabla.classList.remove('puntos-latido');
+      puntosLatidoTimer = null;
+    }, 460);
+  }
+
+  function aplicarPuntosCartel(item) {
+    if (!item) return;
+    let deltaJugador = Number(item.deltaJugador) || 0;
+    let deltaRival = Number(item.deltaRival) || 0;
+    if (!deltaJugador && !deltaRival
+      && Number.isFinite(item.puntosJugador) && Number.isFinite(item.puntosRival)) {
+      deltaJugador = item.puntosJugador - puntosHUD[0];
+      deltaRival = item.puntosRival - puntosHUD[1];
+    }
+    if (!deltaJugador && !deltaRival) return;
+    const objetivo = estado.config.objetivo;
+    puntosHUD = [
+      Math.max(0, Math.min(objetivo, puntosHUD[0] + deltaJugador)),
+      Math.max(0, Math.min(objetivo, puntosHUD[1] + deltaRival))
+    ];
+    actualizarHUD();
+    renderBotones();
+    latirMarcador();
+    emit('puntos_sumados', {
+      puntosJugador: puntosHUD[0],
+      puntosRival: puntosHUD[1],
+      deltaJugador,
+      deltaRival,
+      origen: item.origen || item.tipo,
+      diferido: true
+    });
+  }
+
+  function resetVisualesPartida() {
+    if (iaTimer) { clearTimeout(iaTimer); iaTimer = null; }
+    if (finRondaTimer) { clearTimeout(finRondaTimer); finRondaTimer = null; }
+    if (puntosLatidoTimer) { clearTimeout(puntosLatidoTimer); puntosLatidoTimer = null; }
+    recogiendoMesa = false;
+    reaccionFinPendiente = false;
+    continuarSolicitado = false;
+    puntosHUD = [estado.puntos[0], estado.puntos[1]];
+    if (cartelResultado) cartelResultado.limpiar();
+    colaMensajes.limpiar();
+    globoRival?.setPensando(false);
   }
 
   function actualizarHUD() {
@@ -417,28 +553,28 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
 
     const pts0 = container.querySelector('#pts-j0');
     const pts1 = container.querySelector('#pts-j1');
-    if (pts0) pts0.innerHTML = renderFosforos(estado.puntos[0], estado.config.objetivo);
-    if (pts1) pts1.innerHTML = renderFosforos(estado.puntos[1], estado.config.objetivo);
+    if (pts0) pts0.innerHTML = renderFosforos(puntosHUD[0], estado.config.objetivo);
+    if (pts1) pts1.innerHTML = renderFosforos(puntosHUD[1], estado.config.objetivo);
 
     // La Luz Mala usa este estado para acercarse cuando el jugador va ganando.
     if (escena) {
       escena.setEstadoJugador({
-        puntosJugador: estado.puntos[0],
-        puntosRival: estado.puntos[1],
+        puntosJugador: puntosHUD[0],
+        puntosRival: puntosHUD[1],
         objetivo: estado.config.objetivo,
-        ganando: estado.puntos[0] > estado.puntos[1]
+        ganando: puntosHUD[0] > puntosHUD[1]
       });
       if (efectos) efectos.setEstadoJugador({
-        puntosJugador: estado.puntos[0],
-        puntosRival: estado.puntos[1],
+        puntosJugador: puntosHUD[0],
+        puntosRival: puntosHUD[1],
         objetivo: estado.config.objetivo,
-        ganando: estado.puntos[0] > estado.puntos[1]
+        ganando: puntosHUD[0] > puntosHUD[1]
       });
       emit('puntos_cambiados', {
-        puntosJugador: estado.puntos[0],
-        puntosRival: estado.puntos[1],
+        puntosJugador: puntosHUD[0],
+        puntosRival: puntosHUD[1],
         objetivo: estado.config.objetivo,
-        ganando: estado.puntos[0] > estado.puntos[1]
+        ganando: puntosHUD[0] > puntosHUD[1]
       });
     }
 
@@ -464,7 +600,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     const resumen = container.querySelector('#resumen-accesible');
     if (resumen) {
       const mano = estado.manos[0].map((c) => `${c.valor} de ${c.palo}`).join(', ');
-      resumen.textContent = `Tu mano: ${mano || 'sin cartas'}. Puntos ${estado.puntos[0]} a ${estado.puntos[1]}.`;
+      resumen.textContent = `Tu mano: ${mano || 'sin cartas'}. Puntos ${puntosHUD[0]} a ${puntosHUD[1]}.`;
     }
 
     const logApuestas = container.querySelector('#log-apuestas');
@@ -483,17 +619,16 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       `;
       botonesEl.querySelector('#btn-sig-ronda').addEventListener('click', () => continuarFinRonda());
       // Esperar msFinRonda (escalado por ritmo) O un clic para continuar; recién
-      // entonces se recogen las cartas con animación.
-      if (!recogiendoMesa && !finRondaTimer) {
-        finRondaTimer = setTimeout(() => { finRondaTimer = null; continuarFinRonda(); }, reducido ? 0 : msFinRonda(ritmo));
-      }
+      // entonces se recogen las cartas con animación. Si hay un cartel abierto,
+      // la ronda espera a que se cierre (primero resultado, después mesa).
+      programarFinRonda();
       return;
     }
 
     if (estado.fase === FASES.FIN_PARTIDA) {
       const g = estado.ganadorPartida;
       botonesEl.innerHTML = `
-        <div class="globo-filete text-base font-bold">${g === 0 ? '¡Ganaste la partida!' : `Ganó ${rival.nombre}`} (${estado.puntos[0]} - ${estado.puntos[1]})</div>
+        <div class="globo-filete text-base font-bold">${g === 0 ? '¡Ganaste la partida!' : `Ganó ${rival.nombre}`} (${puntosHUD[0]} - ${puntosHUD[1]})</div>
         <button id="btn-revancha" type="button" class="btn-madera text-sm" aria-label="Jugar revancha">Revancha</button>
       `;
       botonesEl.querySelector('#btn-revancha').addEventListener('click', () => {
@@ -504,6 +639,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
         memoria = crearMemoriaRival();
         chamuyo = crearEstadoChamuyo();
         historialRonda = [];
+        resetVisualesPartida();
         personaje?.alEvento('reparto');
         render();
         programarTurnoIA();
@@ -545,8 +681,24 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     });
   }
 
+  function programarFinRonda() {
+    if (!activo || recogiendoMesa || finRondaTimer) return;
+    if (cartelResultado && cartelResultado.estaBloqueando()) return;
+    finRondaTimer = setTimeout(() => {
+      finRondaTimer = null;
+      continuarFinRonda();
+    }, reducido ? 0 : msFinRonda(ritmo));
+  }
+
   function continuarFinRonda() {
     if (recogiendoMesa) return;
+    // Si el resultado todavía está en pantalla, primero se cierra el cartel.
+    if (cartelResultado && cartelResultado.estaBloqueando()) {
+      continuarSolicitado = true;
+      cartelResultado.cerrar();
+      return;
+    }
+    continuarSolicitado = false;
     recogiendoMesa = true;
     if (finRondaTimer) { clearTimeout(finRondaTimer); finRondaTimer = null; }
     const ms = reducido ? 0 : msRecoger(ritmo);
@@ -556,6 +708,9 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       estadoIA = actualizarEstadoIA(estadoIA, estado.ultimoEvento, 1);
       chamuyo = crearEstadoChamuyo();
       historialRonda = [];
+      puntosHUD = [estado.puntos[0], estado.puntos[1]];
+      reaccionFinPendiente = false;
+      continuarSolicitado = false;
       recogiendoMesa = false;
       personaje?.alEvento('reparto');
       render();
@@ -563,18 +718,126 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     }, ms);
   }
 
-  function emitRondaTerminada() {
+  function emitRondaTerminada(extra = {}) {
+    const evento = estado.ultimoEvento || {};
     emit('ronda_terminada', {
       ronda: estado.ronda,
       mano: estado.mano,
-      ganador: estado.ultimoEvento?.ganador ?? null,
-      quienGano: estado.ultimoEvento?.ganador ?? null,
-      puntos: estado.ultimoEvento?.puntos ?? 0,
+      ganador: evento.ganador ?? null,
+      quienGano: evento.ganador ?? null,
+      puntos: evento.puntos ?? 0,
       cartasIniciales: {
         jugador: (estado.cartasIniciales?.[0] || []).map(clonarCarta),
         rival: (estado.cartasIniciales?.[1] || []).map(clonarCarta)
-      }
+      },
+      ...extra
     });
+  }
+
+  function emitirResultadoVisual(evento, previo, quienJugada = null) {
+    if (!evento) return;
+    const deltaJugador = estado.puntos[0] - previo.puntos[0];
+    const deltaRival = estado.puntos[1] - previo.puntos[1];
+    const base = {
+      ronda: estado.ronda,
+      mano: estado.mano,
+      puntosJugador: estado.puntos[0],
+      puntosRival: estado.puntos[1],
+      deltaJugador,
+      deltaRival
+    };
+    const cantoEnvido = () => {
+      const historial = estado.envido?.historial || [];
+      return historial[historial.length - 1] || 'ENVIDO';
+    };
+    const cantoTruco = () => {
+      const nivel = Number(estado.truco?.nivel) || 1;
+      return nivel >= 3 ? 'VALE_CUATRO' : nivel === 2 ? 'RETRUCO' : 'TRUCO';
+    };
+
+    switch (evento.tipo) {
+      case 'ENVIDO_QUIERO':
+        emit('envido_resuelto', {
+          ...base,
+          tipo: 'envido',
+          canto: cantoEnvido(),
+          ganador: evento.ganador,
+          puntos: evento.puntos,
+          tantos: evento.tantos,
+          noQuiero: false
+        });
+        break;
+      case 'ENVIDO_NO_QUIERO':
+        emit('envido_resuelto', {
+          ...base,
+          tipo: 'envido',
+          canto: cantoEnvido(),
+          ganador: evento.ganador,
+          puntos: evento.puntos,
+          noQuiero: true,
+          // El motor no guarda el jugador en este evento; lo aporta la jugada.
+          quienRechazo: evento.jugador ?? quienJugada
+        });
+        break;
+      case 'FLOR_QUIERO':
+        emit('flor_resuelta', {
+          ...base,
+          tipo: 'flor',
+          ganador: evento.ganador,
+          puntos: evento.puntos,
+          flores: evento.flores,
+          noQuiero: false
+        });
+        break;
+      case 'FLOR_NO_QUIERO':
+        emit('flor_resuelta', {
+          ...base,
+          tipo: 'flor',
+          ganador: evento.ganador,
+          puntos: evento.puntos,
+          noQuiero: true,
+          // Igual que el envido: el evento del motor no incluye al jugador.
+          quienRechazo: evento.jugador ?? quienJugada
+        });
+        break;
+      case 'TRUCO_NO_QUIERO':
+        // El historial necesita ronda_terminada; el cartel usa truco_resuelto.
+        emitRondaTerminada({
+          ...base,
+          cartel: false,
+          motivo: 'truco',
+          nivelTruco: estado.truco?.nivel || 1
+        });
+        emit('truco_resuelto', {
+          ...base,
+          tipo: 'truco',
+          canto: cantoTruco(),
+          ganador: evento.ganador,
+          puntos: evento.puntos,
+          noQuiero: true,
+          quienRechazo: evento.jugador ?? quienJugada
+        });
+        break;
+      case 'MAZO':
+        emitRondaTerminada({
+          ...base,
+          cartel: true,
+          motivo: 'mazo',
+          quienSeFue: evento.jugador ?? quienJugada
+        });
+        break;
+      case 'FIN_RONDA':
+        emitRondaTerminada({
+          ...base,
+          cartel: true,
+          motivo: 'mano',
+          // audio.js ya reproduce festejo/derrota con el evento del motor.
+          sonido: false
+        });
+        break;
+      default:
+        break;
+    }
   }
 
   function reaccionarFin() {
@@ -596,6 +859,9 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   }
 
   function ejecutarAccion(jugada, quien = 0, opcionesAnim = {}) {
+    // Mientras el resultado está en pantalla, la mesa espera: ni la IA ni el
+    // jugador pueden adelantar la jugada. El cartel se cierra primero.
+    if (cartelResultado && cartelResultado.estaBloqueando()) return;
     const previo = estado;
     let cartaJugada = null;
     if (jugada.tipo === 'JUGAR_CARTA') {
@@ -624,9 +890,16 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       emit('cantado', { quien, jugador: quien, tipo: jugada.tipo, etiqueta, resultado, ronda: estado.ronda });
     }
 
-    if (estado.ultimoEvento?.tipo === 'BAZA_RESUELTA') {
-      const baza = estado.ultimoEvento.baza ?? 0;
-      const ganador = estado.ultimoEvento.ganador;
+    // La última baza también se avisa: si la opción está activa, se encola el
+    // cartel chico antes del cartel de mano. Sin la opción, el aviso sólo
+    // alimenta el historial visual.
+    const bazaResuelta = estado.ultimoEvento?.tipo === 'BAZA_RESUELTA'
+      ? { baza: estado.ultimoEvento.baza ?? 0, ganador: estado.ultimoEvento.ganador }
+      : estado.ultimoEvento?.tipo === 'FIN_RONDA' && estado.bazas.length
+        ? { baza: estado.bazas.length - 1, ganador: estado.bazas[estado.bazas.length - 1] }
+        : null;
+    if (bazaResuelta) {
+      const { baza, ganador } = bazaResuelta;
       const jugadorCarta = estado.mesa[0]?.[baza] || null;
       const rivalCarta = estado.mesa[1]?.[baza] || null;
       emit('baza_resuelta', {
@@ -654,9 +927,9 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       });
     }
 
-    if (estado.fase === FASES.FIN_RONDA) {
-      emitRondaTerminada();
-    }
+    // ETAPA 12K: un único evento de resultado por jugada. El cartel central lo
+    // consume y el marcador visible recién se actualiza cuando el cartel cierra.
+    emitirResultadoVisual(estado.ultimoEvento, previo, quien);
 
     if (quien === 1) {
       if (jugada.tipo === 'JUGAR_CARTA') personaje?.alEvento('carta');
@@ -665,7 +938,12 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
       }
     }
 
-    reaccionarFin();
+    // La reacción del rival se ve después del cartel, no detrás de él.
+    if (cartelResultado && cartelResultado.estaBloqueando()) {
+      reaccionFinPendiente = true;
+    } else {
+      reaccionarFin();
+    }
 
     render(previo, {
       cartaJugada,
@@ -677,17 +955,32 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
 
   function programarTurnoIA() {
     if (iaTimer) clearTimeout(iaTimer);
+    iaTimer = null;
     if (!activo) return;
-    if (estado.fase === FASES.FIN_RONDA || estado.fase === FASES.FIN_PARTIDA) return;
+    // El cartel de resultado bloquea la IA hasta que se cierra.
+    if (cartelResultado && cartelResultado.estaBloqueando()) {
+      globoRival?.setPensando(false);
+      return;
+    }
+    if (estado.fase === FASES.FIN_RONDA || estado.fase === FASES.FIN_PARTIDA) {
+      globoRival?.setPensando(false);
+      return;
+    }
 
     const turnoIA = (estado.fase === FASES.TURNO && estado.turno === 1) ||
       (estado.fase === FASES.APUESTA_PENDIENTE && estado.apuestaPendiente?.a === 1);
 
-    if (!turnoIA) return;
+    if (!turnoIA) {
+      globoRival?.setPensando(false);
+      return;
+    }
 
+    globoRival?.setPensando(true);
     iaTimer = setTimeout(() => {
       iaTimer = null;
+      globoRival?.setPensando(false);
       if (!activo) return;
+      if (cartelResultado && cartelResultado.estaBloqueando()) return;
       const jugada = decidirJugada(estado, 1, rival, {
         ...estadoIA,
         memoria,
@@ -768,6 +1061,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     config.ritmo = ritmo;
     if (vista) vista.setRitmo(ritmo);
     colaMensajes.setRitmo(ritmo);
+    cartelResultado?.setRitmo(ritmo);
   });
 
   // "Repaso de ronda" reutiliza el historial de cartas recién llenado.
@@ -785,6 +1079,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     memoria = crearMemoriaRival();
     chamuyo = crearEstadoChamuyo();
     historialRonda = [];
+    resetVisualesPartida();
     personaje?.alEvento('reparto');
     render();
     programarTurnoIA();
@@ -864,7 +1159,8 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     if (efectos) efectos.aplicarCamara(escena.camara);
     escena.render();
     vista.actualizar(dt);
-    actualizarGloboAnclado();
+    globoRival?.actualizar();
+    cartelResultado?.actualizar();
     medirFPS(ahora);
     raf = requestAnimationFrame(bucle);
   }
@@ -932,8 +1228,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     const sup = Math.max(
       pickBottom('.mesa3d-header'),
       pickBottom('#ind-baza'),
-      pickBottom('#ind-turno'),
-      pickBottom('#globo-ia')
+      pickBottom('#ind-turno')
     );
     const margenSuperior = Math.max(0, sup - rootRect.top);
     // restar panel inferior + mano HUD (no dependemos de la mano del jugador)
@@ -969,6 +1264,7 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
   function alRedimensionar() {
     if (escena) escena.redimensionar(root.clientWidth, root.clientHeight);
     medirMargenes();
+    cartelResultado?.actualizar();
   }
 
   function alCambiarVisibilidad() {
@@ -1127,8 +1423,12 @@ export function renderMesa3D(container, config, onCambiarRival, opciones = {}) {
     globoTimer = null;
     if (finRondaTimer) clearTimeout(finRondaTimer);
     finRondaTimer = null;
+    if (puntosLatidoTimer) clearTimeout(puntosLatidoTimer);
+    puntosLatidoTimer = null;
     recogiendoMesa = false;
     colaMensajes.dispose();
+    if (cartelResultado) { cartelResultado.dispose(); cartelResultado = null; }
+    if (globoRival) { globoRival.dispose(); globoRival = null; }
     historial.dispose();
     if (panelCartas) { panelCartas.dispose(); panelCartas = null; }
     if (manoHud) { manoHud.dispose(); manoHud = null; }

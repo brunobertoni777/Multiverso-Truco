@@ -12,7 +12,10 @@ let configPartida = {
   sonido: true,
   modo: 'clasico',
   render3d: false,
-  calidad3d: window.innerWidth < 640 ? 'media' : 'alta'
+  calidad3d: window.innerWidth < 640 ? 'media' : 'alta',
+  posicionTexto: 'lado',
+  avisarBaza: false,
+  estiloCarta: 'toon'
 };
 
 let limpiarPantalla = null;

@@ -16,6 +16,9 @@ export function renderMenu(container, configActual, onJugar) {
     calidad3d: configActual.calidad3d || 'alta',
     ritmo: configActual.ritmo || 'normal',
     textoGrande: Boolean(configActual.textoGrande),
+    posicionTexto: configActual.posicionTexto === 'abajo' ? 'abajo' : 'lado',
+    avisarBaza: Boolean(configActual.avisarBaza),
+    estiloCarta: configActual.estiloCarta === 'retro' ? 'retro' : 'toon',
     arcade: false,
     practica: false
   };
@@ -91,6 +94,24 @@ export function renderMenu(container, configActual, onJugar) {
           <label class="flex items-center justify-between gap-2">
             <span>Texto grande:</span>
             <input id="opt-texto-grande" type="checkbox" ${cfg.textoGrande ? 'checked' : ''} class="w-5 h-5 accent-[#c9a24b]" aria-label="Texto grande" />
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Estilo visual:</span>
+            <select id="opt-estilo-carta" class="btn-madera text-xs py-1 px-2" aria-label="Estilo visual de cartas y HUD">
+              <option value="toon" ${cfg.estiloCarta === 'toon' ? 'selected' : ''}>Toon limpio</option>
+              <option value="retro" ${cfg.estiloCarta === 'retro' ? 'selected' : ''}>Retro oscuro</option>
+            </select>
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Posición del texto:</span>
+            <select id="opt-posicion-texto" class="btn-madera text-xs py-1 px-2" aria-label="Posición del texto del rival">
+              <option value="lado" ${cfg.posicionTexto === 'lado' ? 'selected' : ''}>Al lado del rival</option>
+              <option value="abajo" ${cfg.posicionTexto === 'abajo' ? 'selected' : ''}>Abajo (subtítulos)</option>
+            </select>
+          </label>
+          <label class="flex items-center justify-between gap-2">
+            <span>Avisar al ganar cada baza:</span>
+            <input id="opt-avisar-baza" type="checkbox" ${cfg.avisarBaza ? 'checked' : ''} class="w-5 h-5 accent-[#c9a24b]" aria-label="Avisar al ganar cada baza" />
           </label>
           <label class="flex items-center justify-between gap-2 opacity-60">
             <span>Modo Arcade:</span>
@@ -198,7 +219,10 @@ export function renderMenu(container, configActual, onJugar) {
       render3d: container.querySelector('#opt-vista').value === '3d',
       calidad3d: container.querySelector('#opt-calidad3d').value,
       ritmo: container.querySelector('#opt-ritmo').value,
-      textoGrande: container.querySelector('#opt-texto-grande').checked
+      textoGrande: container.querySelector('#opt-texto-grande').checked,
+      posicionTexto: container.querySelector('#opt-posicion-texto').value,
+      avisarBaza: container.querySelector('#opt-avisar-baza').checked,
+      estiloCarta: container.querySelector('#opt-estilo-carta').value
     });
   });
 

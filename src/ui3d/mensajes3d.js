@@ -38,16 +38,21 @@ export function crearColaMensajes({ mostrar, ocultar, ritmo = 'normal', onMensaj
   let actual = null;
   let timer = null;
   let activo = true;
+  let pausado = false;
   let ritmoActual = ritmo;
 
   function procesarSiguiente() {
-    if (!activo) return;
+    if (!activo || pausado) return;
     if (actual) return;
     const siguiente = cola.shift();
     if (!siguiente) return;
     actual = siguiente;
     if (typeof mostrar === 'function') mostrar(siguiente);
-    if (typeof onMensaje === 'function') onMensaje(siguiente);
+    // Al pausar/reanudar se conserva el mensaje; no se vuelve a loguear.
+    if (!siguiente.logueado) {
+      siguiente.logueado = true;
+      if (typeof onMensaje === 'function') onMensaje(siguiente);
+    }
     const ms = duracionMensaje(siguiente.texto, ritmoActual);
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => finalizarActual(), ms);
@@ -63,7 +68,9 @@ export function crearColaMensajes({ mostrar, ocultar, ritmo = 'normal', onMensaj
 
   function encolar(texto, opciones = {}) {
     if (!activo || !texto) return;
-    cola.push({ texto: String(texto), grito: opciones.grito ?? esGritoCorto(texto), ...opciones });
+    const item = { texto: String(texto), grito: opciones.grito ?? esGritoCorto(texto), ...opciones };
+    if (opciones.alFrente) cola.unshift(item);
+    else cola.push(item);
     procesarSiguiente();
   }
 
@@ -72,15 +79,33 @@ export function crearColaMensajes({ mostrar, ocultar, ritmo = 'normal', onMensaj
     finalizarActual();
   }
 
+  function pausar() {
+    // Un cartel central tapa el globo: se conserva el mensaje actual al frente.
+    pausado = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (actual) {
+      cola.unshift(actual);
+      actual = null;
+      if (typeof ocultar === 'function') ocultar();
+    }
+  }
+
+  function reanudar() {
+    pausado = false;
+    procesarSiguiente();
+  }
+
   function setRitmo(nuevo) { ritmoActual = nuevo; }
 
   function limpiar() {
     cola.length = 0;
+    pausado = false;
     finalizarActual();
   }
 
   function dispose() {
     activo = false;
+    pausado = false;
     if (timer) { clearTimeout(timer); timer = null; }
     cola.length = 0;
     actual = null;
@@ -89,6 +114,8 @@ export function crearColaMensajes({ mostrar, ocultar, ritmo = 'normal', onMensaj
   return {
     encolar,
     cerrar,
+    pausar,
+    reanudar,
     setRitmo,
     limpiar,
     dispose,

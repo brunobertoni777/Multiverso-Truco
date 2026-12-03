@@ -1,0 +1,402 @@
+/* ETAPA 12K — Globo anclado y cartel central de resultados.
+   Estilos Toon limpio + Retro oscuro. Sólo capa visual. */
+
+/* ---------------------------------------------------------------- */
+/* Globo de diálogo                                                  */
+/* ---------------------------------------------------------------- */
+.mesa3d-globo.globo-rival {
+  position: absolute;
+  z-index: 6;
+  width: max-content;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--globo-borde, #c9a24b);
+  background: var(--globo-fondo, #f6ecd4);
+  color: var(--globo-texto, #2b1a10);
+  box-shadow: 0 4px 0 rgba(122, 31, 43, 0.35), 0 10px 24px rgba(0, 0, 0, 0.42);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  text-shadow: none;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  transform: scale(0.96);
+  transform-origin: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.mesa3d-globo.globo-rival.globo-rival--visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.mesa3d-globo.globo-rival.globo-rival--fuera {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.mesa3d-globo.globo-rival.globo-rival--medicion {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* El cartel central toma la pantalla: el globo se retira sin crossfade. */
+.mesa3d-globo.globo-rival.globo-rival--oculto-inmediato {
+  opacity: 0 !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
+
+.globo-rival-nombre {
+  margin-bottom: 2px;
+  color: var(--globo-acento, #7a1f2b);
+  font-size: 0.86em;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.globo-rival-texto {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.globo-rival-cola {
+  position: absolute;
+  z-index: -1;
+  width: 14px;
+  height: 14px;
+  background: var(--globo-fondo, #f6ecd4);
+  border: 1px solid var(--globo-borde, #c9a24b);
+  transform: rotate(45deg);
+}
+
+.globo-rival[data-lado="derecha"] .globo-rival-cola {
+  left: -8px;
+  top: var(--cola-y, 50%);
+}
+
+.globo-rival[data-lado="izquierda"] .globo-rival-cola {
+  right: -8px;
+  top: var(--cola-y, 50%);
+}
+
+.globo-rival[data-lado="arriba"] .globo-rival-cola {
+  bottom: -8px;
+  left: var(--cola-x, 50%);
+}
+
+.globo-rival[data-lado="abajo"] .globo-rival-cola {
+  top: -8px;
+  left: var(--cola-x, 50%);
+}
+
+/* Modo subtítulos: sin cola, centrado abajo. */
+.globo-rival[data-modo="subtitulo"] .globo-rival-cola {
+  display: none;
+}
+
+/* Toon limpio: cartel crema, borde fino. */
+.globo-rival {
+  --globo-fondo: #f6ecd4;
+  --globo-texto: #2b1a10;
+  --globo-borde: #c9a24b;
+  --globo-acento: #7a1f2b;
+}
+
+/* Retro oscuro: recto, negro semitransparente, borde de 2 px. */
+.globo-rival.globo-rival--retro {
+  --globo-fondo: rgba(0, 0, 0, 0.86);
+  --globo-texto: #f2e6c9;
+  --globo-borde: #f2e6c9;
+  --globo-acento: #ffd56a;
+  border-width: 2px;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 10px 24px rgba(0, 0, 0, 0.5);
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.globo-rival.globo-rival--retro .globo-rival-cola {
+  border-width: 2px;
+}
+
+.globo-rival.globo-rival--grito .globo-rival-texto {
+  font-family: 'Pacifico', 'Inter', cursive;
+  font-size: 21px;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.globo-rival.globo-rival--retro.globo-rival--grito .globo-rival-texto {
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+  font-size: 18px;
+}
+
+/* Burbuja "…" de la IA pensando. */
+.globo-rival-pensando {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 42px;
+  padding: 0;
+  border-radius: 18px;
+  border: 1px solid #c9a24b;
+  background: #f6ecd4;
+  color: #2b1a10;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 4px 0 rgba(122, 31, 43, 0.3), 0 8px 18px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: scale(0.96);
+  transform-origin: center;
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.globo-rival-pensando.globo-rival-pensando--visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.globo-rival-pensando.globo-rival-pensando--retro {
+  border-width: 2px;
+  border-color: #f2e6c9;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.86);
+  color: #ffd56a;
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+}
+
+/* ---------------------------------------------------------------- */
+/* Cartel central de resultados                                      */
+/* ---------------------------------------------------------------- */
+.cartel-resultado {
+  position: absolute;
+  z-index: 7;
+  width: min(420px, 90vw);
+  max-width: 420px;
+  box-sizing: border-box;
+  transform: scale(0.9);
+  transform-origin: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.cartel-resultado--visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.cartel-resultado__marco {
+  box-sizing: border-box;
+  padding: 18px 20px 16px;
+  border: 1px solid #c9a24b;
+  border-radius: 16px;
+  background: rgba(246, 236, 212, 0.96);
+  color: #2b1a10;
+  box-shadow: 0 5px 0 rgba(122, 31, 43, 0.35), 0 18px 38px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.cartel-resultado__titulo {
+  color: #7a1f2b;
+  font-family: 'Rye', 'Inter', serif;
+  font-size: 30px;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cartel-resultado__ganador {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  margin-top: 8px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.cartel-resultado__icono {
+  font-size: 0.9em;
+  line-height: 1;
+}
+
+.cartel-resultado__tantos {
+  margin-top: 6px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.cartel-resultado__puntos {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.cartel-resultado--vos .cartel-resultado__ganador,
+.cartel-resultado--vos .cartel-resultado__puntos {
+  color: #7a4a00;
+}
+
+.cartel-resultado--rival .cartel-resultado__ganador,
+.cartel-resultado--rival .cartel-resultado__puntos {
+  color: #7a1f2b;
+}
+
+.cartel-resultado--neutro .cartel-resultado__ganador {
+  color: #4a3a28;
+}
+
+/* Retro oscuro. */
+.cartel-resultado--retro .cartel-resultado__marco {
+  border-width: 2px;
+  border-color: #f2e6c9;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.88);
+  color: #f2e6c9;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.9), 0 18px 38px rgba(0, 0, 0, 0.6);
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+}
+
+.cartel-resultado--retro .cartel-resultado__titulo {
+  color: #ffd56a;
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+  letter-spacing: 0.08em;
+}
+
+.cartel-resultado--retro.cartel-resultado--vos .cartel-resultado__ganador,
+.cartel-resultado--retro.cartel-resultado--vos .cartel-resultado__puntos {
+  color: #ffd56a;
+}
+
+.cartel-resultado--retro.cartel-resultado--rival .cartel-resultado__ganador,
+.cartel-resultado--retro.cartel-resultado--rival .cartel-resultado__puntos {
+  color: #ff9a9a;
+}
+
+.cartel-resultado--retro.cartel-resultado--neutro .cartel-resultado__ganador {
+  color: #f2e6c9;
+}
+
+/* Cartel chico opcional para bazas. */
+.cartel-resultado--chico {
+  width: min(280px, 84vw);
+}
+
+.cartel-resultado--chico .cartel-resultado__marco {
+  padding: 12px 14px;
+}
+
+.cartel-resultado--chico .cartel-resultado__titulo {
+  font-size: 22px;
+}
+
+.cartel-resultado--chico .cartel-resultado__ganador {
+  margin-top: 4px;
+  font-size: 18px;
+}
+
+/* Número de puntos que vuela al marcador. */
+.cartel-punto-vuela {
+  position: absolute;
+  z-index: 8;
+  color: #ffd56a;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.tablita-fosforos.puntos-latido {
+  animation: latidoPuntos 420ms ease-out;
+}
+
+@keyframes latidoPuntos {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); }
+  70% { transform: scale(0.98); }
+  100% { transform: scale(1); }
+}
+
+/* Texto grande: sube un 25% sin romper el ancho máximo. */
+.texto-grande .globo-rival-texto { font-size: 20px; }
+.texto-grande .globo-rival-nombre { font-size: 17px; }
+.texto-grande .cartel-resultado__titulo { font-size: 36px; }
+.texto-grande .cartel-resultado__ganador { font-size: 26px; }
+.texto-grande .cartel-resultado__tantos { font-size: 23px; }
+.texto-grande .cartel-resultado__puntos { font-size: 21px; }
+
+/* Celular 360 px: globo de 200 px y cartel al 90%. */
+@media (max-width: 640px) {
+  .mesa3d-globo.globo-rival {
+    max-width: 200px;
+    padding: 8px 10px;
+  }
+
+  .globo-rival-texto { font-size: 15px; }
+  .globo-rival-nombre { font-size: 13px; }
+  .globo-rival.globo-rival--grito .globo-rival-texto { font-size: 18px; }
+
+  .cartel-resultado {
+    width: 90vw;
+    max-width: 90vw;
+  }
+
+  .cartel-resultado__marco { padding: 14px 14px 12px; }
+  .cartel-resultado__titulo { font-size: 24px; }
+  .cartel-resultado__ganador { font-size: 19px; }
+  .cartel-resultado__tantos { font-size: 17px; }
+  .cartel-resultado__puntos { font-size: 16px; }
+
+  .texto-grande .globo-rival-texto { font-size: 18px; }
+  .texto-grande .cartel-resultado__titulo { font-size: 28px; }
+  .texto-grande .cartel-resultado__ganador { font-size: 22px; }
+  .texto-grande .cartel-resultado__tantos { font-size: 20px; }
+  .texto-grande .cartel-resultado__puntos { font-size: 19px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mesa3d-globo.globo-rival,
+  .globo-rival-pensando,
+  .cartel-resultado {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .tablita-fosforos.puntos-latido {
+    animation: none !important;
+  }
+}
+
+.globo-rival--reducido,
+.cartel-resultado--reducido {
+  transition: none !important;
+  animation: none !important;
+}
