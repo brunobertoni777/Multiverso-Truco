@@ -4,6 +4,7 @@
 // cuerpo, accesorios, animaciones y tell) vive en src/data/personajes3d.js.
 
 import { obtenerPersonaje3D } from '../data/personajes3d.js';
+import { dibujarRetratoSvg } from '../data/retratosSvg.js';
 import { crearRegistroDisposables } from './escena.js';
 
 export const ANIMACIONES = Object.freeze([
@@ -242,6 +243,27 @@ export function crearPersonaje3d({
   cuerpo.name = 'cuerpoPersonaje';
   cuerpo.position.set(0, 0.78, 0);
   grupo.add(cuerpo);
+
+  // Retrato SVG ilustrado proyectado en plano 3D (standee)
+  if (typeof document !== 'undefined' && THREE.PlaneGeometry && THREE.CanvasTexture) {
+    cuerpo.children.forEach((ch) => { ch.visible = false; });
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 320;
+    const ctx2d = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    const img = new Image();
+    img.onload = () => {
+      if (ctx2d) ctx2d.drawImage(img, 0, 0, 256, 320);
+      tex.needsUpdate = true;
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(dibujarRetratoSvg(datos.id));
+    const geoStandee = new THREE.PlaneGeometry(0.68, 0.85);
+    const matStandee = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+    const meshStandee = new THREE.Mesh(geoStandee, matStandee);
+    meshStandee.position.set(0, 0.44, 0.05);
+    cuerpo.add(meshStandee);
+  }
 
   const materialPiel = fabrica.material(resolverColor(paleta, 'piel'), { piel: true });
   const materialPelo = fabrica.material(resolverColor(paleta, 'pelo'));
