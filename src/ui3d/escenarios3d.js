@@ -230,9 +230,9 @@ function crearParticulas(THREE, def, registro, calidad, ctx) {
     mat = THREE.PointsMaterial
       ? new THREE.PointsMaterial({
         color: def.color,
-        size: def.tamano ?? 0.02,
+        size: (def.tamano ?? 0.02) * 3.5,
         transparent: true,
-        opacity: def.opacidad ?? 0.6,
+        opacity: Math.min(1, (def.opacidad ?? 0.6) * 1.4),
         depthWrite: false,
         sizeAttenuation: true
       })
